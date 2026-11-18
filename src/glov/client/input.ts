@@ -931,7 +931,7 @@ function onTouchChange(event: TouchEvent): void {
       last_touch = touches[touch.identifier] = new TouchData(touch_pos, true, 0, event);
       last_touch.down(event, true);
       mouse_button_had_edge = true;
-      inEventHandle('mousedown', touch);
+      inEventHandle('mousedown', { x: touch.pageX, y: touch.pageY });
     } else {
       ++old_count;
       v2sub(temp_delta, touch_pos, last_touch.cur_pos);
@@ -957,7 +957,7 @@ function onTouchChange(event: TouchEvent): void {
         ++old_count;
         released_touch = touch;
         released_ids.push(id);
-        inEventHandle('mouseup', { pageX: touch.cur_pos[0], pageY: touch.cur_pos[1] });
+        inEventHandle('mouseup', { x: touch.cur_pos[0], y: touch.cur_pos[1] });
         registerMouseUpEdge(touch, eventTimestamp(event));
         mouse_button_had_edge = true;
         mouse_button_had_up_edge = true;
@@ -1963,7 +1963,7 @@ export function inputClick(param?: MouseClickParam): null | {
     }
     param2.phys.button = typeof param2.in_event_button === 'number' ? param2.in_event_button : button;
     camera2d.virtualToDomPosParam(param2.phys, pos_param);
-    inEventOn('mouseup', param2.phys, param2.in_event_cb);
+    inEventOn('mouseup', param2.phys as PosParam, param2.in_event_cb!);
   }
   return null;
 }
@@ -2014,7 +2014,7 @@ export function mouseDownEdge(param?: MouseDownEdgeParam): null | MouseDownEdgeR
     }
     param2.phys.button = button;
     camera2d.virtualToDomPosParam(param2.phys, pos_param);
-    inEventOn('mousedown', param2.phys, param2.in_event_cb);
+    inEventOn('mousedown', param2.phys as PosParam, param2.in_event_cb!);
   }
   return null;
 }

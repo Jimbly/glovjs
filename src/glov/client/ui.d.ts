@@ -1,4 +1,4 @@
-/* globals HTMLElement, Event */
+/* globals HTMLElement */
 
 import {
   TextVisualLimit,
@@ -10,6 +10,7 @@ import { ActionKey } from './actions';
 import { EditBoxOptsAll } from './edit_box';
 import { ALIGN, Font, FontStyle, Text } from './font';
 import { Box } from './geom_types';
+import { InEventEvent, InEventType } from './in_event';
 import { GlovSoundPlayOpts, SoundID, SoundLoadOpts } from './sound';
 import { SpotKeyable, SpotParam, SpotRet, SpotStateEnum } from './spot';
 import { BlendMode, Sprite, UISprite } from './sprites';
@@ -190,7 +191,7 @@ export interface ProgressBarParam extends UIBoxColored {
 }
 export function progressBar(param: ProgressBarParam): void;
 
-export type EventCallback = (event: Event) => void;
+export type EventCallback = (type: InEventType, event: InEventEvent) => void;
 export type HookList = string | string[];
 export type ButtonStateString = 'regular' | 'down' | 'rollover' | 'disabled';
 export type ButtonRet = SpotRet & {
