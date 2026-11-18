@@ -1718,7 +1718,10 @@ export function keyDownEdge(keycode: ValidKeyValue, opts?: KeyCheckOpts | null):
   assert(keycode !== ANY);
 
   if (opts && opts.in_event_cb) {
-    inEventOn('keydown', keycode, opts.in_event_cb);
+    inEventOn('keydown', {
+      code: keycode,
+      mod: opts.mod || 0,
+    }, opts.in_event_cb);
   }
 
   let ks = key_state_new[keycode];
@@ -1764,7 +1767,10 @@ export function keyUpEdge(keycode: ValidKeyValue, opts?: KeyCheckOpts | null): n
   }
 
   if (opts && opts.in_event_cb) {
-    inEventOn('keyup', keycode, opts.in_event_cb);
+    inEventOn('keyup', {
+      code: keycode,
+      mod: opts.mod || 0,
+    }, opts.in_event_cb);
   }
 
   let ks = key_state_new[keycode];

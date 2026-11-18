@@ -6,6 +6,7 @@
 // screen orientation.
 
 import assert from 'assert';
+import { unreachable } from 'glov/common/verify';
 import { Box } from './geom_types';
 
 export type InEventTypeKey = 'keydown' | 'keyup';
@@ -34,18 +35,25 @@ export function inEventTopOfFrame(): void {
   cbs = {};
 }
 
-export function inEventOn(type: InEventTypeKey, code: number, cb: InEventCB): void;
-export function inEventOn(type: InEventTypeMouse, pos: ButtonBox, cb: InEventCB): void;
-export function inEventOn(type: InEventType, code_or_pos: number | ButtonBox, cb: InEventCB): void {
+function isKeyEvent(event_or_box: InEventEventKey | ButtonBox): event_or_box is InEventEventKey {
+  return Boolean((event_or_box as InEventEventKey).code);
+}
+
+const MOD_SHIFT = 16;
+
+export function inEventOn(type: InEventTypeKey, code: InEventEventKey, cb: InEventCB): void;
+export function inEventOn(type: InEventTypeMouse, box: ButtonBox, cb: InEventCB): void;
+export function inEventOn(type: InEventType, event_or_box: InEventEventKey | ButtonBox, cb: InEventCB): void {
   if (!cbs[type]) {
     cbs[type] = [];
   }
   if (type === 'keydown' || type === 'keyup') {
-    assert(typeof code_or_pos === 'number');
-    cbs[type]![code_or_pos] = cb;
+    assert(isKeyEvent(event_or_box));
+    let idx = (event_or_box.mod << MOD_SHIFT) | event_or_box.code;
+    cbs[type]![idx] = cb;
   } else {
-    assert(typeof code_or_pos !== 'number');
-    cbs[type]!.push([code_or_pos, cb]);
+    assert(!isKeyEvent(event_or_box));
+    cbs[type]!.push([event_or_box, cb]);
   }
 }
 
@@ -59,8 +67,9 @@ export function inEventHandle(type: InEventType, event: InEventEvent): void {
     case 'keydown':
     case 'keyup': {
       let list = cbs[type];
-      if (list[event.code!]) {
-        list[event.code!](type, event);
+      let idx = (event.mod! << MOD_SHIFT) | event.code!;
+      if (list[idx]) {
+        list[idx](type, event);
       }
     } break;
     case 'mouseup':
@@ -82,6 +91,6 @@ export function inEventHandle(type: InEventType, event: InEventEvent): void {
       }
     } break;
     default:
-      assert(false);
+      unreachable(type);
   }
 }
