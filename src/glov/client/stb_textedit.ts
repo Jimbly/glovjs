@@ -1055,6 +1055,9 @@ while (retry) { retry = false;
       case STB_TEXTEDIT_K_DOWN | STB_TEXTEDIT_K_SHIFT:
       case STB_TEXTEDIT_K_PGDOWN:
       case STB_TEXTEDIT_K_PGDOWN | STB_TEXTEDIT_K_SHIFT: {
+         if (state.single_line) {
+           break; // GLOVJS: ignore up/down/pgup/pgdown on single-line edit boxes, the app likely handles those
+         }
          let find = new StbFindState();
          let row = new StbTexteditRow();
          let i: number, j: number, sel = (key & STB_TEXTEDIT_K_SHIFT) !== 0;
@@ -1115,6 +1118,9 @@ while (retry) { retry = false;
       case STB_TEXTEDIT_K_UP | STB_TEXTEDIT_K_SHIFT:
       case STB_TEXTEDIT_K_PGUP:
       case STB_TEXTEDIT_K_PGUP | STB_TEXTEDIT_K_SHIFT: {
+         if (state.single_line) {
+           break; // GLOVJS: ignore up/down/pgup/pgdown on single-line edit boxes, the app likely handles those
+         }
          let find = new StbFindState();
          let row = new StbTexteditRow();
          let i: number, j: number, prev_scan: number, sel = (key & STB_TEXTEDIT_K_SHIFT) !== 0;

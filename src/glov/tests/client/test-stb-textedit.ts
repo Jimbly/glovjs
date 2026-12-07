@@ -75,9 +75,9 @@ function key(str: StbTexteditString, state: STB_TexteditState, code: number, mod
   // single-line: newline rejected, up/down act as left/right
   key(str, state, KEYS.ENTER);
   assert.equal(str.text, 'ello worl');
-  key(str, state, KEYS.DOWN);
+  key(str, state, KEYS.RIGHT);
   assert.equal(state.cursor, 6);
-  key(str, state, KEYS.UP);
+  key(str, state, KEYS.LEFT);
   assert.equal(state.cursor, 5);
 }
 
