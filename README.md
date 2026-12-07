@@ -3,6 +3,7 @@ JavaScript GLOV.js framework - Crawler Demo
 
 TODO
 ====
+* shaders weren't merged, dual-tint, aniso probably wrong
 * Forward zoom auto hotzone
 * simplify buttons and get hotkeys showing up on them
 * Merge from moraff, maybe?
