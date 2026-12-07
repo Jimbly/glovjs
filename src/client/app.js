@@ -18,7 +18,10 @@ function onLoad() {
     locateAssetSetProxyPath('.proxy/');
   }
 
-  require('glov/client/bootstrap.js');
+  require('glov/client/bootstrap');
+  require('glov/client/platform-web-bootstrap');
+  require('./appconfig');
+  require('glov/client/platform-web');
   require('./main.js').main();
   window.time_load_init = Date.now();
 }

@@ -4,12 +4,13 @@
 import assert from 'assert';
 import { ROVec4, vec4 } from 'glov/common/vmath';
 import { bindUIRun } from './bind_ui';
+import { getAbilityExit } from './client_config';
 import { collapsagoriesHeader, collapsagoriesStart, collapsagoriesStop } from './collapsagories';
 import { colorPicker } from './color_picker';
-import { EditBox, editBoxCreate } from './edit_box';
+import { EditBox, editBoxCreate, editBoxGetPadding } from './edit_box';
 import * as engine from './engine';
+import { platformAdapterGet } from './engine';
 import { ALIGN, Font, FontStyle, fontStyle, fontStyleAlpha } from './font';
-import { fscreenActive, fscreenEnter, fscreenExit } from './fscreen';
 import * as input from './input';
 import {
   mouseOver,
@@ -83,6 +84,10 @@ function init(x: number, y: number, column_width: number): void {
     x: x + column_width + column_width,
     y: y,
     w: column_width - 8,
+    max_visual_size: {
+      font_height: uiTextHeight(),
+      width: column_width - 8 - (editBoxGetPadding().left + editBoxGetPadding().right),
+    },
   });
   demo_menu = simpleMenuCreate({
     items: [
@@ -273,7 +278,7 @@ export function run(x: number, y: number, z: number): void {
   let scroll_area_w = 100;
   test_scroll_area.begin({
     x: x + column_width + 4 + line_height,
-    y: y - 2,
+    y: y,
     z,
     w: scroll_area_w,
     h: scroll_area_h,
@@ -538,12 +543,19 @@ nec arborei timentem, ut crimina vidit.
   internal_y += header_h + pad;
 
   ui.buttonText({ x: 2, y: internal_y, z: z + 1, text: 'Fullscreen',
-    in_event_cb: fscreenActive() ? fscreenExit : fscreenEnter });
+    in_event_cb: platformAdapterGet().fscreenActive() ?
+      platformAdapterGet().fscreenExit : platformAdapterGet().fscreenEnter });
   internal_y += button_height + pad;
   if (ui.buttonText({ x: 2, y: internal_y, z: z + 1, text: 'Edit Keybinds' })) {
     keybinds_up = true;
   }
   internal_y += button_height + pad;
+  if (getAbilityExit()) {
+    if (ui.buttonText({ x: 2, y: internal_y, z: z + 1, text: 'Exit' })) {
+      window.close();
+    }
+    internal_y += button_height + pad;
+  }
 
   ui.label({ x: 2, y: internal_y, size: text_height * 0.5, text: 'Small text param size' });
   internal_y += text_height * 0.5;
@@ -564,6 +576,10 @@ nec arborei timentem, ut crimina vidit.
   internal_y += button_height + pad;
   if (ui.buttonText({ x: 2, y: internal_y, z: z + 1, text: 'Remove Line', key: 'remove_line' })) {
     --test_lines;
+  }
+  internal_y += button_height + pad;
+  if (ui.buttonText({ x: 2, y: internal_y, z: z + 1, text: 'Crash in a scroll area', key: 'crash' })) {
+    assert(false);
   }
   internal_y += button_height + pad;
 

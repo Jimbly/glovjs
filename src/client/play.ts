@@ -27,6 +27,7 @@ import {
   mousePos,
 } from 'glov/client/input';
 import { markdownSetColorStyle } from 'glov/client/markdown_renderables';
+import { musicSet, musicStartup } from 'glov/client/music';
 import { ClientChannelWorker, netSubs } from 'glov/client/net';
 import * as settings from 'glov/client/settings';
 import {
@@ -176,7 +177,6 @@ import {
 } from './globals';
 import { levelGenTest } from './level_gen_test';
 import { chatUI } from './main';
-import { tickMusic } from './music';
 import { renderAppStartup } from './render_app';
 import { GameSoundID } from './sound_data';
 import {
@@ -1035,7 +1035,7 @@ export function play(dt: number): void {
   let overlay_menu_up = Boolean(uiActionCurrent()?.is_overlay_menu || dialogMoveLocked());
   // const is_fullscreen_ui = uiActionCurrent()?.is_fullscreen_ui;
 
-  tickMusic(game_state.level?.props.music as string || null); // || 'default_music'
+  musicSet(game_state.level?.props.music as string || null); // || 'default_music'
   crawlerPlayTopOfFrame(overlay_menu_up, false);
   if (mapViewActive()) {
     spotSuppressPad();
@@ -1317,6 +1317,13 @@ function playActionsInit(): void {
   actionBindKB('B', 'build_mode', 0, 'non_user_bind');
 }
 
+function musicDimmer(): number {
+  let dim_music = uiActionCurrent()?.dim_music;
+  if (typeof dim_music !== 'number' && uiActionCurrent()?.is_fullscreen_ui) {
+    dim_music = 0.7;
+  }
+  return dim_music || 0;
+}
 
 export function playStartup(): void {
   font = uiGetFont();
@@ -1369,6 +1376,11 @@ export function playStartup(): void {
   });
   crawlerControllerTouchHotzonesAuto();
   // crawlerRenderSetUIClearColor(dawnbringer.colors[14]);
+
+  musicStartup({
+    dimmer: musicDimmer,
+    base_volume: 0.3, // moraff
+  });
 
   let button_param = {
     filter_min: gl.NEAREST,

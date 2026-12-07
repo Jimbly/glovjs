@@ -1395,7 +1395,7 @@ class ChatUI {
           color: 0xDD2020ff
         }),
         camera2d.x0(),
-        this.disconnected_message_top ? engine.game_height * 0.80 : camera2d.y0(),
+        camera2d.y0() + (this.disconnected_message_top ? camera2d.h() * 0.80 : 0),
         Z.DEBUG,
         uiTextHeight(),
         this.disconnected_message_top ? ALIGN.HCENTER : ALIGN.HVCENTER,
@@ -1412,10 +1412,6 @@ class ChatUI {
     //   }
     // }
 
-    if (!this.did_run_late) {
-      this.runLate();
-    }
-    this.did_run_late = false;
     const x0 = opts.x === undefined ? camera2d.x0() : opts.x;
     const y0 = opts.y === undefined ? camera2d.y1() - this.h : opts.y;
     const y1 = y0 + this.h;
@@ -1428,7 +1424,7 @@ class ChatUI {
     let is_focused = false;
     let font_height = this.font_height;
     let anything_visible = false;
-    let hide_light = (opts.hide_input || opts.hide || engine.defines.NOUI || !netSubs().loggedIn()) &&
+    let hide_light = (opts.hide_input || opts.hide || engine.defines.NOUI || !netSubs() || !netSubs().loggedIn()) &&
       !was_focused ?
       1 : // must be numerical, used to index fade values
       0;
@@ -1567,7 +1563,7 @@ class ChatUI {
 
                 let selected = drawHelpTooltip({
                   x, y: tooltip_y,
-                  tooltip_width: max(inner_w, engine.game_width * 0.8),
+                  tooltip_width: max(inner_w, camera2d.w() * 0.8),
                   tooltip: auto_text,
                   do_selection,
                   font_height: min(font_height, camera2d.w() / 30),
@@ -1596,7 +1592,7 @@ class ChatUI {
         let res = this.edit_text_entry.run({
           placeholder: getStringIfLocalizable(this.edit_text_entry.isFocused() ?
             this.label_while_focused : this.label_while_hidden),
-          x, y, w: input_width, font_height: input_height, pointer_lock: opts.pointerlock
+          x, y, z, w: input_width, font_height: input_height, pointer_lock: opts.pointerlock
         });
         is_focused = this.isFocused();
         if (res === this.edit_text_entry.SUBMIT) {
@@ -1823,6 +1819,11 @@ class ChatUI {
       input.pointerLockExit();
     }
 
+    if (!this.did_run_late) {
+      this.runLate();
+    }
+    this.did_run_late = false;
+
     if (!anything_visible && (isMenuUp() || hide_light)) {
       return;
     }
@@ -1986,7 +1987,11 @@ class ChatUI {
       prefix_usage_with_help: true,
       usage: 'Usage: /enter_chat [msg]',
       func: (param: string, resp_func: CmdRespFunc) => {
-        if (!param && !getAbilityChat()) {
+        if (!param && (
+          !getAbilityChat() ||
+          !netSubs() || !netSubs().loggedIn() ||
+          !this.channel
+        )) {
           return;
         }
         this.focus();

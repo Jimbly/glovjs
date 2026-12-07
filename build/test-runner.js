@@ -105,7 +105,7 @@ module.exports = function test(opts) {
       let my_proc = child_process.fork(file.getDiskPath(), ['--test'], {
         cwd: bucket_dir,
         stdio: ['inherit', 'pipe', 'pipe', 'ipc'],
-        execArgv: ['--trace-uncaught'],
+        execArgv: ['--trace-uncaught', '--enable-source-maps'],
         timeout,
       });
       let stdout = '';

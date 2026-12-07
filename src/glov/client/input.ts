@@ -2,9 +2,8 @@
 // Released under MIT License: https://opensource.org/licenses/MIT
 // Some code from Turbulenz: Copyright (c) 2012-2013 Turbulenz Limited
 // Released under MIT License: https://opensource.org/licenses/MIT
-/* global navigator, BeforeUnloadEvent, Element, Event, EventListener,
-  FocusEvent, HTMLCanvasElement, KeyboardEvent, MouseEvent, Touch, TouchEvent,
-  UIEvent */
+/* global BeforeUnloadEvent, Element, Event, EventListener,
+  FocusEvent, HTMLCanvasElement, Touch, TouchEvent */
 
 import assert from 'assert';
 
@@ -16,8 +15,6 @@ const UP_EDGE = 3; // only for pads
 // per-app overrideable options
 const TOUCH_AS_MOUSE = true;
 let map_analog_to_dpad = false; // default binds and actions should take care of this now
-
-let mouse_log = 0;
 
 // legacy APIs
 export const click = inputClick; // eslint-disable-line @typescript-eslint/no-use-before-define
@@ -51,6 +48,8 @@ import {
   MOD_ALT,
   MOD_CTRL,
   MOD_SHIFT,
+  PAD_NUM_STICKS,
+  PAD_TOTAL_BUTTONS,
   POINTERLOCK,
 } from './input_constants';
 
@@ -192,8 +191,6 @@ if (typeof Proxy === 'function') {
     }
   });
 }
-const PAD_NUM_SIMPLE_BUTTONS = 17;
-const PAD_TOTAL_BUTTONS = 28;
 export const PAD = {
   A: 0,
   SELECT: 0, // GLOV name
@@ -257,7 +254,6 @@ import { internal as actions_internal } from './actions';
 const { actionEatAll } = actions_internal;
 import { is_firefox, is_mac_osx } from './browser';
 import * as camera2d from './camera2d';
-import { cmd_parse } from './cmds';
 import * as engine from './engine';
 import {
   getFrameDt,
@@ -271,12 +267,10 @@ import {
   inEventOn,
   inEventTopOfFrame,
 } from './in_event';
-import { qwertyKeyCodeFromEvent } from './keycode';
 import {
   localStorageGetJSON,
   localStorageSetJSON,
 } from './local_storage';
-import { normalizeWheel, WheelEvent } from './normalize_mousewheel';
 import * as pointer_lock from './pointer_lock';
 import * as settings from './settings';
 import { soundResume } from './sound';
@@ -306,13 +300,6 @@ let no_active_touches = true;
 export let touch_mode = localStorageGetJSON('touch_mode', false);
 export let pad_mode = !touch_mode && localStorageGetJSON('pad_mode', false);
 
-cmd_parse.registerValue('mouse_log', {
-  type: cmd_parse.TYPE_INT,
-  range: [0, 1],
-  get: () => mouse_log,
-  set: (v) => (mouse_log = v),
-});
-
 export function inputTouchMode(): boolean {
   return touch_mode;
 }
@@ -323,6 +310,16 @@ export function inputPadMode(): boolean {
 
 export function inputEatenMouse(): boolean {
   return input_eaten_mouse;
+}
+
+export type TextInputEvent = {
+  type: 'key' | 'char';
+  code: number; // character code if 'char', QWERTY keyCode if 'key'
+  mod: number; // probably only relevant if 'key', shift/alt/ctrl mods
+};
+let text_input_queue: TextInputEvent[] = [];
+export function inputTextInputQueue(): TextInputEvent[] {
+  return text_input_queue;
 }
 
 // From all-caps, no-underscores to actual key name
@@ -405,31 +402,24 @@ export function inputKeyIsText(key: number): true | undefined {
   return text_keys[key];
 }
 
-type OurInputEvent = UIEvent & {
-  target: Element | null;
-  glov_do_not_cancel?: boolean;
-};
-type OurKeyboardEvent = KeyboardEvent & {
-  target: Element | null;
-  glov_do_not_cancel?: boolean;
-};
-type OurMouseEvent = MouseEvent & {
-  target: Element | null;
-  glov_do_not_cancel?: boolean;
-  mozMovementX?: number;
-  mozMovementY?: number;
-  webkitMovementX?: number;
-  webkitMovementY?: number;
-};
+type EventInternal = { timestamp: number };
+type EventWithTimestamp = Event | EventInternal;
 
-function eventTimestamp(event: Event | null): number {
-  if (event && event.timeStamp) {
-    // assert((event.timeStamp < 1e12) === (engine.hrtime < 1e12));
-    // Must both be high res times, or both not!
-    if ((event.timeStamp < 1e12) !== (engine.hrtime < 1e12)) {
-      return engine.hrtime;
+function eventTimestamp(event: EventWithTimestamp | null): number {
+  if (event) {
+    if ((event as Event).timeStamp) {
+      // browser event timestamp
+      // assert((event.timeStamp < 1e12) === (engine.hrtime < 1e12));
+      // Must both be high res times, or both not!
+      if (((event as Event).timeStamp < 1e12) !== (engine.hrtime < 1e12)) {
+        return engine.hrtime;
+      }
+      return (event as Event).timeStamp;
     }
-    return event.timeStamp;
+    if ((event as EventInternal).timestamp) {
+      // internal timestamp
+      return (event as EventInternal).timestamp;
+    }
   }
   return engine.hrtime;
 }
@@ -455,7 +445,7 @@ class TouchData {
   start_pos: Vec2;
   button: ButtonIndex;
   touch: boolean;
-  constructor(pos: Vec2, touch: boolean, button: ButtonIndex, event: Event | null) {
+  constructor(pos: Vec2, touch: boolean, button: ButtonIndex, event: EventWithTimestamp | null) {
     this.cur_pos = pos.slice(0) as Vec2;
     this.start_pos = pos.slice(0) as Vec2;
     this.touch = touch;
@@ -463,7 +453,7 @@ class TouchData {
     this.origin_time = eventTimestamp(event);
   }
 
-  down(event: UIEvent | null, is_edge: boolean): void {
+  down(event: EventWithTimestamp | null, is_edge: boolean): void {
     if (is_edge) {
       this.down_edge++;
     }
@@ -473,7 +463,7 @@ class TouchData {
 }
 
 const MIN_EVENT_TIME_DELTA = 0.01; // fractions of a millisecond
-function timeDelta(event: Event, origin_time: number): number {
+function timeDelta(event: EventWithTimestamp, origin_time: number): number {
   let et = eventTimestamp(event);
   // timestamps on events are often back in time relative to the last tick time
   return max(et - origin_time, MIN_EVENT_TIME_DELTA);
@@ -489,7 +479,7 @@ class KeyData {
   state = UP;
   down_mod = 0;
 
-  keyUp(event: Event): void {
+  keyUp(event: EventWithTimestamp): void {
     ++this.up_edge;
     this.down_time += timeDelta(event, this.origin_time);
     this.state = UP;
@@ -539,93 +529,12 @@ export function pointerLockExit(): void {
   movement_questionable_frames = MOVEMENT_QUESTIONABLE_FRAMES;
 }
 
-let last_event: OurInputEvent;
-const skip: TSMap<1> = { isTrusted: 1, sourceCapabilities: 1, path: 1, currentTarget: 1, view: 1 };
-function eventlog(event: OurInputEvent): void {
-  if (event === last_event) {
-    return;
-  }
-  last_event = event;
-  let event_iter = event as unknown as TSMap<TSMap<unknown> & { id: string }>;
-  let pairs = [];
-  for (let k in event_iter) {
-    let v = event_iter[k];
-    if (!v || typeof v === 'function' || k.toUpperCase() === k || skip[k]) {
-      continue;
-    }
-    pairs.push(`${k}:${v.id || v}`);
-  }
-  console.log(`${getFrameIndex()} ${event.type} ${pointerLocked()?'ptrlck':'unlckd'} ${pairs.join(',')}`);
-}
-
 let allow_all_events = false;
 export function inputAllowAllEvents(allow: boolean): void {
   allow_all_events = allow;
 }
-
-function isInputElement(target: Element | null): boolean | null {
-  return target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ||
-    target.tagName === 'LABEL' || target.tagName === 'VIDEO');
-}
-
-function letWheelEventThrough(event: OurMouseEvent): boolean | null {
-  // *not* checking for `noglov`, as links have these, and we want to capture scroll events even if mouse is over links
-  return allow_all_events || isInputElement(event.target);
-}
-
-// eslint-disable-next-line func-style
-let event_filter: (event: OurInputEvent) => boolean = function (): boolean {
-  return false;
-};
-
-// `filter` returns true if the event should be allowed to propagate to the DOM,
-// and (for mouse up/down events) not be sent to the engine
-export function inputSetEventFilter(filter: (event: OurInputEvent) => boolean): void {
-  event_filter = filter;
-}
-
-const EVENT_TO_ENGINE = 1; // Note: only mouse-up/down events get filtered, all events otherwise got to-engine
-const EVENT_TO_DOM = 2;
-const EVENT_TO_BOTH = 3;
-function letEventThrough(event: OurInputEvent, no_dom_if_leaving?: boolean): 1 | 2 | 3 {
-  if (!event.target || allow_all_events || event.glov_do_not_cancel) {
-    return EVENT_TO_DOM;
-  }
-  // Going to an input or related element
-  if (isInputElement(event.target) ||
-    String(event.target.className).includes('noglov') || event_filter(event)) {
-    return EVENT_TO_DOM;
-  }
-
-  /* Note: not preventing engine from handling this case, because it would cause
-     legitimate clicks (e.g. when an edit box is focused)
-     to be lost, instead, relying on `allow_all_events` when a full-screen HTML UI is active.
-  */
-  // or, one of those is focused, and going away from it (e.g. input elem focused, clicking on canvas)
-  // this also allows drag events that started in a text area to function (issue on Electron)
-  if (document.activeElement && event.target !== document.activeElement &&
-    (isInputElement(document.activeElement) ||
-      String(document.activeElement.className).includes('noglov'))
-  ) {
-    if (no_dom_if_leaving) {
-      // for mouse down events leaving a focused input element, we do _not_ want
-      // them to go to the DOM, because it will unfocus the input element, which,
-      // if it's the Chat UI, will cause the element the user is trying to click
-      // on to disappear before the click (mouse up) even comes through.
-      return EVENT_TO_ENGINE;
-    } else {
-      return EVENT_TO_BOTH;
-    }
-  }
-  return EVENT_TO_ENGINE;
-}
-
-function ignored(event: OurInputEvent): void {
-  // eventlog(event);
-  if (!(letEventThrough(event) & EVENT_TO_DOM)) {
-    event.preventDefault();
-    event.stopPropagation();
-  }
+export function inputAllEventsAllowed(): boolean {
+  return allow_all_events;
 }
 
 let ctrl_checked = false;
@@ -664,7 +573,7 @@ function beforeUnload(e: BeforeUnloadEvent): void {
     releaseCanvas();
   }
 }
-function protectUnload(enable: boolean): void {
+export function protectUnload(enable: boolean): void { // TODO: this should live in platform-web-input
   unload_protected = enable;
 }
 
@@ -678,7 +587,7 @@ function onUserInput(): void {
   renderNeeded();
 }
 
-function releaseAllKeysDown(evt: Event): void {
+function releaseAllKeysDown(evt: EventWithTimestamp): void {
   for (let code in key_state_new) {
     let ks = key_state_new[code]!;
     if (ks.state === DOWN) {
@@ -687,27 +596,16 @@ function releaseAllKeysDown(evt: Event): void {
   }
 }
 
-function modFromEvent(event: OurKeyboardEvent): number {
-  return (event.shiftKey ? MOD_SHIFT : 0) |
-    (event.ctrlKey ? MOD_CTRL : 0) |
-    (event.altKey ? MOD_ALT : 0);
-}
-
-export type FrameKeyUp = {
-  code: number;
-  eventCode: string;
-  eventKey: string;
+export type KeyUpEvent = {
+  timestamp: number;
   mod: number;
+  code: number;
+  debug: (string|number)[];
 };
-let frame_keyup: null | FrameKeyUp;
-function onKeyUp(event: OurKeyboardEvent): void {
+let frame_keyup: null | KeyUpEvent;
+export function inputOnKeyUpInternal(event: KeyUpEvent): void {
+  const { code } = event;
   renderNeeded();
-  protectUnload(event.ctrlKey);
-  let code = qwertyKeyCodeFromEvent(event);
-  if (!(letEventThrough(event) & EVENT_TO_DOM)) {
-    event.stopPropagation();
-    event.preventDefault();
-  }
 
   if (code === KEYS.ESC && pointerLocked()) {
     pointerLockExit();
@@ -716,7 +614,7 @@ function onKeyUp(event: OurKeyboardEvent): void {
 
   let ks = key_state_new[code];
   if (ks && ks.state === DOWN) {
-    if (is_mac_osx && event.key === 'Meta') {
+    if (is_mac_osx && (code === KEYS.META_LEFT || code === KEYS.META_RIGHT)) { // was: event.key === 'Meta'
       // We don't get keyUp events for any keys released while CMD is held, so we must assume all are released
       releaseAllKeysDown(event);
     } else {
@@ -724,22 +622,17 @@ function onKeyUp(event: OurKeyboardEvent): void {
     }
   }
 
-  frame_keyup = {
-    code,
-    eventCode: event.code,
-    eventKey: event.key,
-    mod: modFromEvent(event),
-  };
+  frame_keyup = event;
 
   inEventHandle('keyup', event);
 }
 
-export function inputFrameKeyUp(): null | FrameKeyUp {
+export function inputFrameKeyUp(): null | KeyUpEvent {
   return frame_keyup;
 }
 
 let keyboard_layout_map: Rec<number, string> = localStorageGetJSON('layout_map', {});
-function updateLayoutMap(code: number, name: string): void {
+export function inputUpdateLayoutMap(code: number, name: string): void {
   name = name.toLowerCase();
   if (keyboard_layout_map[code] !== name) {
     keyboard_layout_map[code] = name;
@@ -765,27 +658,15 @@ export function inputKeyInverseMapped(letter: string): number | undefined {
   }
 }
 
-function onKeyDown(event: OurKeyboardEvent): void {
-  protectUnload(event.ctrlKey);
-  let code = qwertyKeyCodeFromEvent(event);
-  let no_stop = (letEventThrough(event) & EVENT_TO_DOM) ||
-    code >= KEYS.F5 && code <= KEYS.F12 || // Chrome debug hotkeys
-    code === KEYS.F4 && (event.altKey || event.metaKey || event.ctrlKey) || // Windows/Electron close window hotkey
-    code === KEYS.I && (event.altKey && event.metaKey || event.ctrlKey && event.shiftKey) || // Safari, alternate Chrome
-    code === KEYS.R && event.ctrlKey || // Chrome reload hotkey
-    (code === KEYS.LEFT || code === KEYS.RIGHT) && event.altKey || // forward/back navigation
-    event.ctrlKey && code >= KEYS['0'] && code <= KEYS['9']; // Chrome tab switch hotkeys
-  if (!no_stop) {
-    event.stopPropagation();
-    event.preventDefault();
-  }
-  // console.log(`${event.code} ${event.keyCode} ${event.key}`);
-  if (typeof event.key === 'string') {
-    updateLayoutMap(code, event.key);
-  }
-  onUserInput();
 
-  // Letting through to our code regardless of no_stop, because we handle things like ESC in INPUT elements
+export function inputOnKeyDownInternal(event: {
+  timestamp: number;
+  mod: number;
+  code: number;
+}): void {
+  onUserInput();
+  const { code, mod, timestamp } = event;
+
   let ks = key_state_new[code];
   if (!ks) {
     ks = key_state_new[code] = new KeyData();
@@ -793,12 +674,32 @@ function onKeyDown(event: OurKeyboardEvent): void {
   if (ks.state !== DOWN) { // not a repeat event
     ++ks.down_edge;
     ks.state = DOWN;
-    ks.down_mod = modFromEvent(event);
-    ks.origin_time = eventTimestamp(event);
+    ks.down_mod = mod;
+    ks.origin_time = timestamp;
     ks.down_edge_time = ks.origin_time;
     ks.repeating = false;
 
     inEventHandle('keydown', event);
+  }
+  // Add to input queue even if it _is_ a repeat event
+  text_input_queue.push({
+    type: 'key',
+    code,
+    mod,
+  });
+}
+
+export function inputOnTextInputInternal(event: {
+  mod: number;
+  text: string;
+}): void {
+  let { mod, text } = event;
+  for (let ii = 0; ii < text.length; ++ii) {
+    text_input_queue.push({
+      type: 'char',
+      code: text.charCodeAt(ii),
+      mod,
+    });
   }
 }
 
@@ -818,41 +719,36 @@ let last_abs_move_time = 0;
 let last_move_x = 0;
 let last_move_y = 0;
 let seen_mousemove = false;
-function onMouseMove(event: OurMouseEvent, no_stop?: boolean, no_dom_if_leaving?: boolean): void {
+export type InputMouseEvent = {
+  x: number;
+  y: number;
+  timestamp: number;
+  button?: number;
+  movement_x?: number;
+  movement_y?: number;
+  wheel_delta?: number;
+};
+function onMouseMove(event: InputMouseEvent): void {
+  if (touch_mode) {
+    localStorageSetJSON('touch_mode', false);
+    touch_mode = false;
+  }
+  if (pad_mode) {
+    localStorageSetJSON('pad_mode', false);
+    pad_mode = false;
+  }
+
   seen_mousemove = true;
   renderNeeded();
-  /// eventlog(event);
-  // Don't block mouse button 3, that's the Back button
-  if (!(letEventThrough(event, no_dom_if_leaving) & EVENT_TO_DOM) && !no_stop && event.button !== 3) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (touch_mode) {
-      localStorageSetJSON('touch_mode', false);
-      touch_mode = false;
-    }
-    if (pad_mode) {
-      localStorageSetJSON('pad_mode', false);
-      pad_mode = false;
-    }
-  }
   mouse_moved = true;
-  // offsetX/layerX return position relative to text-entry boxes, not good!
-  // clientX/clientY do not handle weird scrolling that happens on iOS, but
-  //   should not affect mouse events (but maybe on Safari desktop?)
-  mouse_pos[0] = event.pageX;
-  mouse_pos[1] = event.pageY;
-  // if (event.offsetX !== undefined) {
-  //   mouse_pos[0] = event.offsetX;
-  //   mouse_pos[1] = event.offsetY;
-  // } else {
-  //   mouse_pos[0] = event.layerX;
-  //   mouse_pos[1] = event.layerY;
-  // }
+
+  mouse_pos[0] = event.x;
+  mouse_pos[1] = event.y;
+
   mouse_pos_is_touch = false;
 
-  let movement_x = event.movementX || event.mozMovementX || event.webkitMovementX || 0;
-  let movement_y = event.movementY || event.mozMovementY || event.webkitMovementY || 0;
-
+  let movement_x = event.movement_x || 0;
+  let movement_y = event.movement_y || 0;
   mouse_move_x += movement_x;
 
   let any_movement = false;
@@ -860,8 +756,8 @@ function onMouseMove(event: OurMouseEvent, no_stop?: boolean, no_dom_if_leaving?
     setMouseToMid();
     if (movement_x || movement_y) {
       // Smooth out (ignore) large jumps in movement
-      // This is, I believe, just a bug with Chromium on Windows, as it repositions the hidden mouse cursor
-      let ts = event.timeStamp || Date.now();
+      // This is, I believe, just a bug with Chromium on Windows as it repositions the hidden mouse cursor
+      let ts = event.timestamp || Date.now();
       let abs_x = abs(movement_x);
       let abs_y = abs(movement_y);
       let abs_move = abs_x + abs_y;
@@ -904,15 +800,16 @@ function onMouseMove(event: OurMouseEvent, no_stop?: boolean, no_dom_if_leaving?
       }
     }
   }
+
 }
 
-function onMouseDown(event: OurMouseEvent): void {
-  if (mouse_log) {
-    eventlog(event);
-  }
-  onMouseMove(event, false, true); // update mouse_pos
+export function inputOnMouseMoveInternal(event: InputMouseEvent): void {
+  onMouseMove(event);
+}
+
+export function inputOnMouseDownInternal(event: InputMouseEvent, no_click: boolean): void {
+  onMouseMove(event); // update mouse_pos
   onUserInput();
-  let no_click = !(letEventThrough(event, true) & EVENT_TO_ENGINE);
 
   let button = event.button as ButtonIndex;
   mouse_down[button] = true;
@@ -927,10 +824,6 @@ function onMouseDown(event: OurMouseEvent): void {
     inEventHandle('mousedown', event);
   }
   mouse_button_had_edge = true;
-  //This solves input bug when game is running as iframe. E.g. Facebook Instant
-  if (window.focus) {
-    window.focus();
-  }
 }
 
 let last_up_edges = [{
@@ -949,12 +842,8 @@ function registerMouseUpEdge(touch_data: TouchData, timestamp: number): void {
   t.timestamp = timestamp;
 }
 
-function onMouseUp(event: OurMouseEvent): void {
-  if (mouse_log) {
-    eventlog(event);
-  }
+export function inputOnMouseUpInternal(event: WithRequired<InputMouseEvent, 'button'>, no_click: boolean): void {
   onMouseMove(event); // update mouse_pos
-  let no_click = !(letEventThrough(event) & EVENT_TO_ENGINE);
   let button = event.button;
   if (mouse_down[button]) {
     let touch_id = `m${button}`;
@@ -982,24 +871,18 @@ type WheelEventData = {
   dispatched: boolean;
 };
 let wheel_events: WheelEventData[] = [];
-function onWheel(event: OurMouseEvent): void {
+export function inputOnMouseWheelInternal(event: WithRequired<InputMouseEvent, 'wheel_delta'>): void {
   renderNeeded();
   let saved = mouse_moved; // don't trigger mouseMoved()
-  onMouseMove(event, true);
+  onMouseMove(event);
   // onUserInput(); - Browser doesn't count mousewheel as user input :(
   mouse_moved = saved;
-  let normalized = normalizeWheel(event as unknown as WheelEvent);
   wheel_events.push({
     // Note: must use `mouse_pos`, not `event.pageX`, if we're pointer locked, the position is updated
     pos: [mouse_pos[0], mouse_pos[1]],
-    delta: -normalized.pixel_y/100,
+    delta: event.wheel_delta,
     dispatched: false,
   });
-
-  if (!letWheelEventThrough(event)) {
-    event.stopPropagation();
-    event.preventDefault();
-  }
 }
 
 let last_touch_pos = vec2();
@@ -1048,7 +931,7 @@ function onTouchChange(event: TouchEvent): void {
       last_touch = touches[touch.identifier] = new TouchData(touch_pos, true, 0, event);
       last_touch.down(event, true);
       mouse_button_had_edge = true;
-      inEventHandle('mousedown', touch);
+      inEventHandle('mousedown', { x: touch.pageX, y: touch.pageY });
     } else {
       ++old_count;
       v2sub(temp_delta, touch_pos, last_touch.cur_pos);
@@ -1074,7 +957,7 @@ function onTouchChange(event: TouchEvent): void {
         ++old_count;
         released_touch = touch;
         released_ids.push(id);
-        inEventHandle('mouseup', { pageX: touch.cur_pos[0], pageY: touch.cur_pos[1] });
+        inEventHandle('mouseup', { x: touch.cur_pos[0], y: touch.cur_pos[1] });
         registerMouseUpEdge(touch, eventTimestamp(event));
         mouse_button_had_edge = true;
         mouse_button_had_up_edge = true;
@@ -1199,24 +1082,6 @@ function inputStartup(_canvas: HTMLCanvasElement, params: InputStartupParams): v
     passive_param = false;
   }
 
-  window.addEventListener('keydown', onKeyDown as EventListener, false);
-  window.addEventListener('keyup', onKeyUp as EventListener, false);
-
-  window.addEventListener('click', ignored as EventListener, false);
-  //window.addEventListener('click', eventlog as EventListener, false);
-  window.addEventListener('contextmenu', ignored as EventListener, false);
-  window.addEventListener('mousemove', function (event: Event) {
-    onMouseMove(event as OurMouseEvent);
-  }, false);
-  window.addEventListener('mousedown', onMouseDown as EventListener, false);
-  window.addEventListener('mouseup', onMouseUp as EventListener, false);
-  if (window.WheelEvent) {
-    window.addEventListener('wheel', onWheel as EventListener, passive_param);
-  } else {
-    window.addEventListener('DOMMouseScroll', onWheel as EventListener, false);
-    window.addEventListener('mousewheel', onWheel as EventListener, false);
-  }
-
   window.addEventListener('blur', onBlurOrFocus, false);
   window.addEventListener('focus', onBlurOrFocus, false);
 
@@ -1228,16 +1093,8 @@ function inputStartup(_canvas: HTMLCanvasElement, params: InputStartupParams): v
 
 const DEADZONE = 0.26;
 const DEADZONE_SQ = DEADZONE * DEADZONE;
-const NUM_STICKS = 2;
 const PAD_THRESHOLD = 0.5; // for turning analog motion into digital events
 
-type GamepadData = {
-  name: string;
-  id: number;
-  timestamp: number;
-  sticks: Vec2[];
-  button_mask: number; // bitmask state of simple buttons as of last querying
-};
 type PadStateEntry = {
   value: number;
   down_mod: number;
@@ -1245,7 +1102,13 @@ type PadStateEntry = {
   repeating: boolean;
 };
 type PadState = PadStateEntry[];
-let pad_states: PadState[] = []; // One map per gamepad to pad button states
+type GamepadData = {
+  name: string;
+  id: number;
+  sticks: Vec2[];
+  button_mask: number; // bitmask state of simple buttons as of last querying
+  pad_state: PadState;
+};
 let gamepad_data: GamepadData[] = []; // Other tracking data per gamepad
 
 function getGamepadData(idx: number): GamepadData {
@@ -1254,16 +1117,15 @@ function getGamepadData(idx: number): GamepadData {
     gpd = gamepad_data[idx] = {
       name: 'unknown',
       id: idx,
-      timestamp: 0,
-      sticks: new Array(NUM_STICKS),
+      sticks: new Array(PAD_NUM_STICKS),
       button_mask: 0,
+      pad_state: [],
     };
-    for (let ii = 0; ii < NUM_STICKS; ++ii) {
+    for (let ii = 0; ii < PAD_NUM_STICKS; ++ii) {
       gpd.sticks[ii] = vec2();
     }
-    pad_states[idx] = [];
     for (let ii = 0; ii < PAD_TOTAL_BUTTONS; ++ii) {
-      pad_states[idx].push({
+      gpd.pad_state.push({
         value: 0,
         down_mod: 0,
         down_edge_time: 0,
@@ -1283,11 +1145,18 @@ export function inputFramePadUp(): null | FramePadUp {
   return frame_padup;
 }
 
-function updatePadState(gpd: GamepadData, ps: PadState, is_down: boolean, padcode: number): void {
+export function inputOnGamepadButtonInternal(idx: number, padcode: number, is_down: boolean, timestamp: number): void {
+  if (padcode >= PAD_TOTAL_BUTTONS) {
+    return;
+  }
+  let gpd = getGamepadData(idx);
+  let ps = gpd.pad_state;
   let pse = ps[padcode];
+  let bit = 1<<padcode;
   if (is_down && !pse.value) {
+    gpd.button_mask |= bit;
     pse.value = DOWN_EDGE;
-    pse.down_mod = gpd.button_mask & ~(1<<padcode);
+    pse.down_mod = gpd.button_mask & ~bit;
     pse.down_edge_time = engine.hrtime;
     pse.repeating = false;
     onUserInput();
@@ -1310,6 +1179,7 @@ function updatePadState(gpd: GamepadData, ps: PadState, is_down: boolean, padcod
       touches[touch_id].down(null, true);
     }
   } else if (!is_down && pse.value) {
+    gpd.button_mask &= ~bit;
     frame_padup = {
       code: padcode,
       mod: pse.down_mod,
@@ -1329,122 +1199,45 @@ function updatePadState(gpd: GamepadData, ps: PadState, is_down: boolean, padcod
   }
 }
 
-type GetGamepadsFn = () => GetGamepadsRet;
-type GamepadQueryButtonData = number | { value: number };
-type GamepadQueryData = {
-  id: string;
-  timestamp: number;
-  buttons: GamepadQueryButtonData[];
-  axes: number[];
-};
-type GetGamepadsRet = (GamepadQueryData | null)[];
-type NavigatorFallback = {
-  gamepads?: GetGamepadsRet;
-  webkitGamepads?: GetGamepadsRet;
-  getGamepads?: GetGamepadsFn;
-  webkitGetGamepads?: GetGamepadsFn;
-};
+export function inputOnGamepadStickInternal(idx: number, stick: number, x: number, y: number, timestamp: number): void {
+  let gpd = getGamepadData(idx);
+  let pair = gpd.sticks[stick];
+  v2set(pair, x, y);
+  let magnitude = v2lengthSq(pair);
+  if (magnitude > DEADZONE_SQ) {
+    magnitude = sqrt(magnitude);
+
+    // Normalize lX and lY
+    v2scale(pair, pair, 1 / magnitude);
+
+    // Clip the magnitude at its max possible value
+    magnitude = min(magnitude, 1);
+
+    // Adjust magnitude relative to the end of the dead zone
+    magnitude = ((magnitude - DEADZONE) / (1 - DEADZONE));
+
+    v2scale(pair, pair, magnitude);
+  } else {
+    v2set(pair, 0, 0);
+  }
+
+  // Calculate virtual directional buttons
+  if (stick <= 1) {
+    let codeoffs = stick === 0 ? 0 : PAD.RSTICK_UP - PAD.LSTICK_UP;
+    inputOnGamepadButtonInternal(idx, codeoffs + PAD.LSTICK_LEFT, pair[0] < -PAD_THRESHOLD, timestamp);
+    inputOnGamepadButtonInternal(idx, codeoffs + PAD.LSTICK_RIGHT, pair[0] > PAD_THRESHOLD, timestamp);
+    inputOnGamepadButtonInternal(idx, codeoffs + PAD.LSTICK_DOWN, pair[1] < -PAD_THRESHOLD, timestamp);
+    inputOnGamepadButtonInternal(idx, codeoffs + PAD.LSTICK_UP, pair[1] > PAD_THRESHOLD, timestamp);
+  }
+}
+
 export function padName(padindex?: number): string {
   padindex = padindex || 0;
   return gamepad_data[padindex]?.name || 'unknown';
 }
-function gamepadUpdate(): void {
-  let gamepads;
-  try {
-    let nav = navigator as NavigatorFallback;
-    gamepads = (nav.gamepads ||
-      nav.webkitGamepads ||
-      (nav.getGamepads && nav.getGamepads()) ||
-      (nav.webkitGetGamepads && nav.webkitGetGamepads()));
-  } catch (e) {
-    // Firefox blocks gamepad access sometimes, just ignore it we can't access it
-  }
-
-  if (gamepads) {
-    let numGamePads = gamepads.length;
-    for (let ii = 0; ii < numGamePads; ii++) {
-      let gamepad = gamepads[ii];
-      if (!gamepad) {
-        continue;
-      }
-      let gpd = getGamepadData(ii);
-      gpd.name = gamepad.id || 'unknown';
-      let ps = pad_states[ii];
-      // Update button states
-      if (gpd.timestamp < gamepad.timestamp) {
-        let buttons = gamepad.buttons;
-        gpd.timestamp = gamepad.timestamp;
-
-        let button_states = [];
-        let button_mask = 0;
-        let num_buttons = min(buttons.length, PAD_NUM_SIMPLE_BUTTONS);
-        for (let n = 0; n < num_buttons; n++) {
-          let value = buttons[n];
-          if (typeof value === 'object') {
-            value = value.value;
-          }
-          let is_down = value > 0.5;
-          button_states.push(is_down);
-          if (is_down) {
-            button_mask |= 1 << n;
-          }
-        }
-        gpd.button_mask = button_mask;
-        for (let n = 0; n < num_buttons; ++n) {
-          updatePadState(gpd, ps, button_states[n], n);
-        }
-      }
-
-      // Update axes states
-      let axes = gamepad.axes;
-      if (axes.length >= NUM_STICKS * 2) {
-        for (let n = 0; n < NUM_STICKS; ++n) {
-          let pair = gpd.sticks[n];
-          v2set(pair, axes[n*2], -axes[n*2 + 1]);
-          let magnitude = v2lengthSq(pair);
-          if (magnitude > DEADZONE_SQ) {
-            magnitude = sqrt(magnitude);
-
-            // Normalize lX and lY
-            v2scale(pair, pair, 1 / magnitude);
-
-            // Clip the magnitude at its max possible value
-            magnitude = min(magnitude, 1);
-
-            // Adjust magnitude relative to the end of the dead zone
-            magnitude = ((magnitude - DEADZONE) / (1 - DEADZONE));
-
-            v2scale(pair, pair, magnitude);
-          } else {
-            v2set(pair, 0, 0);
-          }
-
-          // Apply "movement" to drag events
-          if (n <= 1 && pad_to_touch !== undefined) {
-            let touch_data = touches[`g${gpd.id}`];
-            if (touch_data) {
-              v2scale(temp_delta, pair, getFrameDt());
-              v2add(touch_data.delta, touch_data.delta, temp_delta);
-              touch_data.total += abs(temp_delta[0]) + abs(temp_delta[1]);
-              setMouseToMid();
-              v2copy(touch_data.cur_pos, mouse_pos);
-            }
-          }
-        }
-
-        // Calculate virtual directional buttons
-        updatePadState(gpd, ps, gpd.sticks[0][0] < -PAD_THRESHOLD, PAD.LSTICK_LEFT);
-        updatePadState(gpd, ps, gpd.sticks[0][0] > PAD_THRESHOLD, PAD.LSTICK_RIGHT);
-        updatePadState(gpd, ps, gpd.sticks[0][1] < -PAD_THRESHOLD, PAD.LSTICK_DOWN);
-        updatePadState(gpd, ps, gpd.sticks[0][1] > PAD_THRESHOLD, PAD.LSTICK_UP);
-
-        updatePadState(gpd, ps, gpd.sticks[1][0] < -PAD_THRESHOLD, PAD.RSTICK_LEFT);
-        updatePadState(gpd, ps, gpd.sticks[1][0] > PAD_THRESHOLD, PAD.RSTICK_RIGHT);
-        updatePadState(gpd, ps, gpd.sticks[1][1] < -PAD_THRESHOLD, PAD.RSTICK_DOWN);
-        updatePadState(gpd, ps, gpd.sticks[1][1] > PAD_THRESHOLD, PAD.RSTICK_UP);
-      }
-    }
-  }
+export function inputOnGamepadNameInternal(idx: number, name: string | undefined): void {
+  let gpd = getGamepadData(idx);
+  gpd.name = name || 'unknown';
 }
 
 export function fakeTouchEvent(is_down: boolean): void {
@@ -1459,6 +1252,31 @@ export function fakeTouchEvent(is_down: boolean): void {
   } else if (!touch_data && is_down) {
     setMouseToMid();
     touches[touch_id] = new TouchData(mouse_pos, false, 0, null);
+  }
+}
+
+function gamepadUpdate(): void {
+  // Apply "movement" to drag events
+  if (pad_to_touch === undefined) {
+    return;
+  }
+  for (let idx = 0; idx < gamepad_data.length; ++idx) {
+    let gpd = gamepad_data[idx];
+    if (!gpd) {
+      continue;
+    }
+    let touch_data = touches[`g${gpd.id}`];
+    if (!touch_data) {
+      continue;
+    }
+    for (let stick_idx = 0; stick_idx < PAD_NUM_STICKS; ++stick_idx) {
+      let pair = gpd.sticks[stick_idx];
+      v2scale(temp_delta, pair, getFrameDt());
+      v2add(touch_data.delta, touch_data.delta, temp_delta);
+      touch_data.total += abs(temp_delta[0]) + abs(temp_delta[1]);
+      setMouseToMid();
+      v2copy(touch_data.cur_pos, mouse_pos);
+    }
   }
 }
 
@@ -1522,7 +1340,12 @@ function inputEndFrame(skip_mouse?: boolean): void {
     }
   }
 
-  pad_states.forEach(endFrameTickMap);
+  for (let ii = 0; ii < gamepad_data.length; ++ii) {
+    let gpd = gamepad_data[ii];
+    if (gpd) {
+      endFrameTickMap(gpd.pad_state);
+    }
+  }
   if (!skip_mouse) {
     for (let touch_id in touches) {
       let touch_data = touches[touch_id]!;
@@ -1557,6 +1380,7 @@ function inputEndFrame(skip_mouse?: boolean): void {
   input_eaten_kb = false;
   frame_keyup = null;
   frame_padup = null;
+  text_input_queue = [];
 }
 
 function inputTickInactive(): void {
@@ -1894,7 +1718,10 @@ export function keyDownEdge(keycode: ValidKeyValue, opts?: KeyCheckOpts | null):
   assert(keycode !== ANY);
 
   if (opts && opts.in_event_cb) {
-    inEventOn('keydown', keycode, opts.in_event_cb);
+    inEventOn('keydown', {
+      code: keycode,
+      mod: opts.mod || 0,
+    }, opts.in_event_cb);
   }
 
   let ks = key_state_new[keycode];
@@ -1940,7 +1767,10 @@ export function keyUpEdge(keycode: ValidKeyValue, opts?: KeyCheckOpts | null): n
   }
 
   if (opts && opts.in_event_cb) {
-    inEventOn('keyup', keycode, opts.in_event_cb);
+    inEventOn('keyup', {
+      code: keycode,
+      mod: opts.mod || 0,
+    }, opts.in_event_cb);
   }
 
   let ks = key_state_new[keycode];
@@ -1960,7 +1790,7 @@ export function keyUpEdge(keycode: ValidKeyValue, opts?: KeyCheckOpts | null): n
 }
 
 export function padGetAxes(out: Vec2, stickindex: number, padindex?: number): void {
-  assert(stickindex >= 0 && stickindex < NUM_STICKS);
+  assert(stickindex >= 0 && stickindex < PAD_NUM_STICKS);
   if (padindex === undefined || padindex === ANY) {
     let sub = vec2();
     v2set(out, 0, 0);
@@ -2035,7 +1865,7 @@ function padButtonShared(fn: PadFn, padcode: ValidPadValue, padindex?: number, o
   let r = 0;
   // Handle calling without a specific pad index
   if (padindex === undefined || padindex === ANY) {
-    for (let ii = 0; ii < pad_states.length; ++ii) {
+    for (let ii = 0; ii < gamepad_data.length; ++ii) {
       r += padButtonShared(fn, padcode, ii, opts);
     }
     return r;
@@ -2057,7 +1887,7 @@ function padButtonShared(fn: PadFn, padcode: ValidPadValue, padindex?: number, o
   opts = opts || {};
   opts.mod = opts.mod || 0;
   let opts2 = opts as RealizedPadCheckOpts;
-  let ps = pad_states[padindex];
+  let ps = gpd.pad_state;
 
   let am = ANALOG_MAP[padcode];
   if (am) {
@@ -2139,7 +1969,7 @@ export function inputClick(param?: MouseClickParam): null | {
     }
     param2.phys.button = typeof param2.in_event_button === 'number' ? param2.in_event_button : button;
     camera2d.virtualToDomPosParam(param2.phys, pos_param);
-    inEventOn('mouseup', param2.phys, param2.in_event_cb);
+    inEventOn('mouseup', param2.phys as PosParam, param2.in_event_cb!);
   }
   return null;
 }
@@ -2190,7 +2020,7 @@ export function mouseDownEdge(param?: MouseDownEdgeParam): null | MouseDownEdgeR
     }
     param2.phys.button = button;
     camera2d.virtualToDomPosParam(param2.phys, pos_param);
-    inEventOn('mousedown', param2.phys, param2.in_event_cb);
+    inEventOn('mousedown', param2.phys as PosParam, param2.in_event_cb!);
   }
   return null;
 }

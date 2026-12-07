@@ -1,18 +1,37 @@
 // Portions Copyright 2019 Jimb Esser (https://github.com/Jimbly/)
 // Released under MIT License: https://opensource.org/licenses/MIT
+/* globals self */
 
 // Things that should be done before requiring or running any user-level code or other engine code
 
 require('./polyfill.js');
-const { isbot } = require('./isbot');
 
-let crash_message = 'Please report this error to the developer, and then reload this page or restart the app.';
+let crash_message = 'We apologize, a fatal error has occurred.\n\n' +
+  'Please report this error to the developer, and then reload this page or restart the app.';
 export function setCrashMessage(msg) {
   crash_message = msg;
 }
+export function getCrashMessage() {
+  return crash_message;
+}
 
-let debug = document.getElementById('debug');
-window.onerror = function (e, file, line, col, errorobj) {
+function forwardSlashes(s) {
+  return s.replace(/\\/g, '/');
+}
+
+let crash_display = (msg, do_clear) => {
+  console.error(msg);
+};
+let has_been_set = false;
+export function bootstrapCrashDisplayHasBeenSet() {
+  return has_been_set;
+}
+export function bootstrapSetCrashDisplayFunc(cb) {
+  has_been_set = true;
+  crash_display = cb;
+}
+
+export function bootstrapHandleError(e, file, line, col, errorobj) {
   let msg = String(e);
   if (msg.startsWith('[object ')) {
     try {
@@ -37,18 +56,27 @@ window.onerror = function (e, file, line, col, errorobj) {
         msg = `${errorobj.message}\n${msg}`;
       }
     }
-    let origin = document.location.origin || '';
+    let origin = window.location.origin || '';
     if (origin) {
+      let origin2;
       if (origin === 'file://') {
-        let full_location = String(document.location);
+        let full_location = String(window.location);
         if (full_location.includes('app.asar')) {
           origin = `${full_location.split('app.asar')[0]}app.asar/`;
+        }
+        if (full_location.includes('/data/')) {
+          origin = `${full_location.split('/data/')[0]}/data/`;
+          origin2 = `${full_location.split('/data/')[0]}/`; // handles ../glov/ getting resolved weird
+          msg = forwardSlashes(msg);
         }
       }
       if (origin.slice(-1) !== '/') {
         origin += '/';
       }
       msg = msg.split(origin).join(''); // replace
+      if (origin2) {
+        msg = msg.split(origin2).join(''); // replace
+      }
     }
     // fixup weird Firefox weirdness
     msg = msg.replace(/\[\d+\]<\/?/g, '') // remove funny [123]/ at start of stack lines
@@ -91,26 +119,11 @@ window.onerror = function (e, file, line, col, errorobj) {
     window.glov_error_early = { msg, file, line, col };
   }
   if (show) {
-    debug.innerText = `${msg}\n\n${crash_message}`;
-    if (isbot()) {
-      try {
-        let desc = document.getElementsByTagName('meta').Description.content;
-        if (desc) {
-          let crash_html = debug.innerHTML;
-          debug.innerHTML = `${desc}<br><br>This browser may not fully` +
-            ' support WebGL and encountered an error while loading the page.';
-          if (String(document.location).includes('verbose=1')) {
-            // include error
-            debug.innerHTML = `${debug.innerHTML}<br><br>${crash_html}`;
-          }
-        }
-      } catch (err) {
-        // ignored
-      }
-    }
+    crash_display(`${crash_message}\n\n${msg}`, true);
   }
-};
-window.addEventListener('unhandledrejection', function (event) {
+}
+
+export function bootstrapHandleRejection(event) {
   let errorobj = event.reason;
   if (!errorobj) {
     // Can't possibly get anything useful from this? `reject()` causes this, though, still useful to know?
@@ -128,17 +141,17 @@ window.addEventListener('unhandledrejection', function (event) {
   } catch (ignored) {
     // ignore, happens on Firefox
   }
-  window.onerror(event.reason, file, 0, 0, errorobj);
-});
-window.debugmsg = function (msg, clear) {
-  if (clear) {
-    debug.innerText = msg;
-  } else {
-    debug.innerText += `${msg}\n`;
-  }
-};
+  bootstrapHandleError(event.reason, file, 0, 0, errorobj);
+}
+
+export function bootstrapDebugMsg(msg, do_clear) {
+  crash_display(msg, do_clear);
+}
+
+window.debugmsg = bootstrapDebugMsg;
 
 // Placeholder profiler functions (in case shared/startup code calls them) until
 //   profiler is initialized/enabled.
+const glob = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : self;
 // eslint-disable-next-line @typescript-eslint/no-empty-function, func-name-matching
-window.profilerStart = window.profilerStop = window.profilerStopStart = function nop() {};
+glob.profilerStart = glob.profilerStop = glob.profilerStopStart = function nop() {};

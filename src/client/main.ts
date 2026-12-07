@@ -1,24 +1,5 @@
 /* eslint-disable n/global-require */
 /* eslint @stylistic/comma-spacing:error*/
-import * as local_storage from 'glov/client/local_storage.js'; // eslint-disable-line import/order
-local_storage.setStoragePrefix('crawler'); // Before requiring anything else that might load from this
-
-import { platformRegister } from 'glov/common/platform'; // eslint-disable-line import/order
-platformRegister('discord', {
-  devmode: 'off',
-  reload: true,
-  reload_updates: true,
-  random_creation_name: true,
-  exit: false,
-});
-
-platformRegister('itch', {
-  devmode: 'off',
-  reload: false,
-  reload_updates: false,
-  random_creation_name: true,
-  exit: false,
-});
 
 import assert from 'assert';
 import { autoAtlasTextureOpts } from 'glov/client/autoatlas';
@@ -210,6 +191,9 @@ export function main(): void {
 
   autoAtlasTextureOpts('whitebox', { force_mipmaps: true });
   autoAtlasTextureOpts('utumno', { force_mipmaps: true });
+
+  // settingsSet('show_fps', 3);
+  // settingsSet('fps_graph', 1);
 
   if (!engine.startup({
     game_width,

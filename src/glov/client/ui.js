@@ -11,6 +11,7 @@ Z.BORDERS = Z.BORDERS || 90;
 Z.UI = Z.UI || 100;
 Z.MODAL = Z.MODAL || 1000;
 Z.TOOLTIP = Z.TOOLTIP || 2000;
+Z.ENGINE_LOADING = Z.ENGINE_LOADING || 97000;
 Z.DEBUG = Z.DEBUG || 9800;
 
 // very high, but can still add integers
@@ -33,6 +34,8 @@ export const internal = {
   uiStartup, // eslint-disable-line @typescript-eslint/no-use-before-define
   uiTick, // eslint-disable-line @typescript-eslint/no-use-before-define
   uiApplyStyle, // eslint-disable-line @typescript-eslint/no-use-before-define
+  uiPushOverrideState, // eslint-disable-line @typescript-eslint/no-use-before-define
+  uiPopOverrideState, // eslint-disable-line @typescript-eslint/no-use-before-define
 };
 
 export const sprites = {};
@@ -42,10 +45,18 @@ const assert = require('assert');
 const { actionEdge } = require('./actions');
 const { autoAtlas } = require('./autoatlas');
 const camera2d = require('./camera2d.js');
-const { editBoxCreate, editBoxTick } = require('./edit_box.js');
+const { getAbilityExit } = require('./client_config');
+const {
+  editBoxCreate,
+  editBoxSetPadding,
+  editBoxTick,
+} = require('./edit_box.js');
 const effects = require('./effects.js');
 const { effectsQueue } = effects;
 const glov_engine = require('./engine.js');
+const {
+  platformAdapterGet,
+} = require('./engine');
 const glov_font = require('./font.js');
 const { ALIGN, fontSetDefaultSize, fontStyle, fontStyleColored } = glov_font;
 const {
@@ -95,6 +106,7 @@ const { TEXTURE_FORMAT } = require('./textures.js');
 const {
   uiStyleDefault,
   uiStyleModify,
+  uiStyleSetCurrent,
   uiStyleTopOfFrame,
 } = require('./uistyle.js');
 const { clamp, defaults, deprecate, lerp, merge, sign } = require('glov/common/util.js');
@@ -504,6 +516,11 @@ const base_ui_sprites = {
   collapsagories_shadow_up: null,
 
   focusglow: { atlas: 'default' },
+
+  edit_border: { atlas: 'default' },
+  edit_border_fade: { atlas: 'default' },
+  edit_border_focused: { atlas: 'default' },
+  edit_border_focused_fade: { atlas: 'default' },
 };
 
 function engineDefaultLocalStorageError(e) {
@@ -636,6 +653,9 @@ const base_ui_sounds = {
 };
 
 export function uiBindSounds(_sounds) {
+  if (getAbilityExit()) {
+    base_ui_sounds.power_down = { file: 'power_down', volume: 0.5 };
+  }
   sounds = defaults(_sounds || {}, base_ui_sounds);
   for (let key in sounds) {
     if (sounds[key]) {
@@ -1801,6 +1821,7 @@ function modalDialogRun() {
   let panel_color = modal_dialog.color || null; // tick might clear modalDialog
 
   let tick_action;
+  let tick_no_focus = false;
   if (modal_dialog.tick) {
     let avail_width = eff_modal_width - pad * 2;
     if (fullscreen_mode) {
@@ -1812,9 +1833,11 @@ function modalDialogRun() {
       avail_width,
       font_height: eff_font_height,
       fullscreen_mode,
+      no_focus: false,
     };
     tick_action = modal_dialog.tick(param);
     y = param.y;
+    tick_no_focus = param.no_focus;
   }
 
   x = x0 + eff_modal_width - (pad + eff_button_width) * keys.length;
@@ -1845,7 +1868,7 @@ function modalDialogRun() {
       w: eff_button_width,
       h: eff_button_height,
       text: but_label,
-      auto_focus: ii === 0,
+      auto_focus: ii === 0 && !tick_no_focus,
       focus_steal: keys.length === 1 && !modal_dialog.tick,
       allow_modal: true,
       hotactions: eff_button_keys && eff_button_keys.actions || undefined,
@@ -1933,16 +1956,32 @@ export function modalTextEntry(param) {
     }
     buttons[key] = defaults({ cb }, param.buttons[key]);
   }
+
+  let first = true;
   param.buttons = buttons;
   param.text = `${param.text || ''}`;
   let old_tick = param.tick;
   param.tick = function (params) {
+    params.no_focus = true;
     let eb_ret = eb.run({
       x: params.x,
       y: params.y,
+      z: Z.MODAL + 1,
       w: params.avail_width || param.edit_w,
       font_height: params.font_height,
     });
+    if (first) {
+      first = false;
+      platformAdapterGet().onscreenKeyboardShow?.({
+        x: eb.x,
+        y: eb.y,
+        w: eb.w,
+        h: eb.h,
+        max_len: param.max_len,
+        text: param.edit_text || '',
+        desc: `${param.title}${param.title ? '\n' : ''}${param.text}`,
+      });
+    }
     if (!params.fullscreen_mode) {
       params.y += params.font_height * (param.multiline || 1) + modal_pad;
     }
@@ -2060,6 +2099,11 @@ function uiTick(dt) {
   }
 }
 
+let cursor_style = 'default';
+export function uiCursorStyle(style) {
+  cursor_style = style;
+}
+
 function uiEndFrame() {
   spotEndOfFrame();
 
@@ -2074,6 +2118,9 @@ function uiEndFrame() {
     let elem = dom_elems.pop();
     dynamic_text_elem.removeChild(elem);
   }
+
+  platformAdapterGet().cursorStyle(cursor_style);
+  cursor_style = 'default';
 }
 
 function cleanupDOMElems() {
@@ -2094,31 +2141,7 @@ export function menuUp(param) {
 }
 
 export function copyTextToClipboard(text) {
-  let textArea = document.createElement('textarea');
-  textArea.style.position = 'fixed';
-  textArea.style.top = 0;
-  textArea.style.left = 0;
-  textArea.style.width = '2em';
-  textArea.style.height = '2em';
-  textArea.style.border = 'none';
-  textArea.style.outline = 'none';
-  textArea.style.boxShadow = 'none';
-  textArea.style.background = 'transparent';
-  textArea.value = text;
-
-  document.body.appendChild(textArea);
-  textArea.focus();
-  textArea.select();
-
-  let ret = false;
-  try {
-    ret = document.execCommand('copy');
-  } catch (err) {
-    // do nothing
-  }
-
-  document.body.removeChild(textArea);
-  return ret;
+  return platformAdapterGet().clipboardWrite(text);
 }
 
 export function provideUserString(title, str, alt_buttons) {
@@ -2510,10 +2533,28 @@ export function drawCone(x0, y0, x1, y1, z, w0, w1, spread, color) {
     color, glov_font.font_shaders.font_aa, spreadTechParams(spread), blend);
 }
 
+let edit_box_pixel_scale = 1;
+function uiCalcEditBoxPadding() {
+  let s = sprites.edit_border;
+  let { uidata } = s;
+  let { padh, padv } = uidata;
+  assert(padh.length >= 3);
+  assert(padv.length >= 3);
+  let mid_h = 0;
+  for (let ii = 1; ii < padv.length - 1; ++ii) {
+    mid_h += padv[ii];
+  }
+  edit_box_pixel_scale = exports.font_height / mid_h;
+  editBoxSetPadding(edit_box_pixel_scale,
+    padh[0] * edit_box_pixel_scale, padh[padh.length - 1] * edit_box_pixel_scale,
+    padv[0] * edit_box_pixel_scale, padv[padv.length - 1]* edit_box_pixel_scale);
+}
+
 export function setFontHeight(_font_height) {
   uiStyleModify(uiStyleDefault(), {
     text_height: _font_height,
   });
+  uiCalcEditBoxPadding();
 }
 
 function defaultFocusIndicator(x, y, w, h, z) {
@@ -2565,6 +2606,7 @@ export function scaleSizes(scale) {
   let button_height = round(32 * scale);
   setButtonHeight(button_height);
   tooltip_panel_pixel_scale = panel_pixel_scale; // panel_pixel_scale set in setButtonHeight()
+  uiCalcEditBoxPadding();
 }
 
 export function setPanelPixelScale(scale) {
@@ -2589,4 +2631,21 @@ export function setTooltipWidth(_tooltip_width, _tooltip_panel_pixel_scale) {
 // DEPRECATED: use a 9-patch panel with padding instead
 export function setTooltipTextOffset(_tooltip_text_offs) {
   tooltip_text_offs = _tooltip_text_offs;
+}
+
+let override_stack;
+function uiPushOverrideState() {
+  override_stack = {
+    modal_dialog,
+  };
+  modal_dialog = null;
+
+  menu_up = false;
+  uiStyleSetCurrent(uiStyleDefault());
+}
+function uiPopOverrideState() {
+  ({
+    modal_dialog,
+  } = override_stack);
+  override_stack = null;
 }

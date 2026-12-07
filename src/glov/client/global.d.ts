@@ -1,4 +1,7 @@
+
 declare module 'glov/client/global' {
+  import type { PlatformAdapter } from 'glov/client/platform-adapter';
+
   global {
     interface Window {
       // GLOV injected variables
@@ -6,8 +9,15 @@ declare module 'glov/client/global' {
       conf_env?: string;
 
       // GLOV bootstrap
-      debugmsg: (msg: string, clear?: boolean) => void;
       Z: Record<string, number>;
+      platform_adapter: PlatformAdapter;
+      glov_platform_devmode?: boolean;
+
+      // GL context
+      gl: WebGLRenderingContext | WebGL2RenderingContext;
+
+      // SDL
+      application_root: string;
     }
 
     const BUILD_TIMESTAMP: string;

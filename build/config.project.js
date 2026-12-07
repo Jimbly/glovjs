@@ -1,4 +1,6 @@
 const gb = require('glov-build');
+// const ldtk = require('./ldtk');
+const nodeSDL = require('./sdl-build');
 const yamlproc = require('./yamlproc.js');
 
 module.exports = function (config) {
@@ -77,4 +79,16 @@ module.exports = function (config) {
   config.autoatlas_input.push('client/atlases-autogen/**/*.yaml');
   config.client_png.push('!client/atlases-autogen/**');
   config.client_fsdata.push('client/atlases/ignored.json');
+  // config.client_fsdata.push('ldtkproc:**');
+  // config.fsdata_embed.push('.ldtkl');
+
+  // SDL native app support
+  nodeSDL(config, {
+    exe_name: 'sdltest',
+    company_name: 'Company Name',
+    native_mappings: [
+      ['node_modules/alphafix/prebuilds', 'native/alphafix'],
+      ['node_modules/console-api/prebuilds', 'native/console-api'],
+    ],
+  });
 };

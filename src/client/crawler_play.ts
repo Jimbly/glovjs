@@ -838,8 +838,8 @@ function fetchLevel(filename: string, cb: (err?: string, data?: CrawlerLevelSeri
   fetch({
     url,
     response_type: 'json',
-  }, (err?: string, data?: unknown) => {
-    cb(err, data as CrawlerLevelSerialized);
+  }, (err?: string | null, data?: unknown) => {
+    cb(err || undefined, data as CrawlerLevelSerialized);
   });
 }
 

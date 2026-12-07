@@ -5,6 +5,7 @@ import {
   setState,
 } from 'glov/client/engine';
 import { localStorageGetJSON } from 'glov/client/local_storage';
+import { musicSet } from 'glov/client/music';
 import { netSubs } from 'glov/client/net';
 import {
   buttonText,
@@ -30,7 +31,6 @@ import {
   SavedGameData,
 } from './crawler_play';
 import * as main from './main';
-import { tickMusic } from './music';
 import { queueTransition } from './play';
 
 
@@ -53,7 +53,7 @@ function title(dt: number): void {
     hide: true,
   });
 
-  tickMusic(null);
+  musicSet(null);
 
   let y = 40;
   if (ALLOW_ONLINE || DEBUG) {

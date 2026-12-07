@@ -1,4 +1,5 @@
 const assert = require('assert');
+const fs = require('fs');
 const gb = require('glov-build');
 const browserify = require('glov-build-browserify');
 const concat = require('glov-build-concat');
@@ -6,11 +7,18 @@ const argv = require('minimist')(process.argv.slice(2));
 const sourcemapRemap = require('./sourcemap-remap');
 const uglify = require('./uglify.js');
 
-const uglify_options_ext = { compress: true, keep_fnames: false, mangle: true };
+const uglify_options_ext = { compress: true, keep_fnames: false, mangle: true, output: { semicolons: false } };
 
 const browserify_options_entrypoint = {
   transform: [],
   bundleExternal: false,
+  insertGlobalVars: {
+    __dirname: null, // for SDL build
+    setImmediate: null, // for SDL build
+    Buffer: null,
+  },
+  prelude: fs.readFileSync(__dirname + '/preludeapp.js', 'utf8').trim(),
+  preludePath: 'preludeapp.js',
 };
 
 const babelify_opts_deps = {
@@ -30,13 +38,15 @@ const browserify_options_deps = {
   builtins: {
     // super-simple replacements, if needed
     assert: 'glov/client/shims/assert.js',
-    buffer: 'glov/client/shims/buffer.js',
+    // buffer: 'glov/client/shims/buffer.js',
     // timers: 'glov/client/shims/timers.js',
     _process: 'glov/client/shims/empty.js',
   },
   transform: [
     ['babelify', babelify_opts_deps],
   ],
+  prelude: fs.readFileSync(__dirname + '/preludedeps.js', 'utf8').trim(),
+  preludePath: 'preludedeps.js',
 };
 
 
@@ -84,6 +94,7 @@ function bundlePair(opts) {
     ban_deps,
     sourcemap_host,
     do_version,
+    browserify_options_deps_override,
   } = opts;
   let subtask_name = `bundle_${entrypoint.replace(/^client\//, '').replace(/\//g, '_')}`;
 
@@ -136,7 +147,12 @@ function bundlePair(opts) {
         entrypoint: deps,
         source: deps_source,
         out: deps_out,
-        browserify: browserify_options_deps,
+        browserify: {
+          ...browserify_options_deps,
+          ...(browserify_options_deps_override || {}),
+        },
+        ignore: (browserify_options_deps_override || {}).ignore,
+        exclude: (browserify_options_deps_override || {}).exclude,
         post_bundle_cb,
       }),
     });
