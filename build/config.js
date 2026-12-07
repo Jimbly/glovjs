@@ -164,6 +164,7 @@ module.exports = function (gb) {
       iterations: 15,
       more: false,
     },
+    no_optipng: /regex_for_files_that_go_bad/,
     browsersync_queryparams: '', // e.g. '?D=FOO'
     autoatlas_input: [
       'client/atlases/**/*.png',

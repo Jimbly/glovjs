@@ -954,6 +954,12 @@ gb.task({
       imagemin_optipng(config.optipng),
       imagemin_zopfli(config.zopfli),
     ],
+    overrides: [{
+      match: config.no_optipng,
+      plugins: [
+        imagemin_zopfli(config.zopfli),
+      ],
+    }],
   })),
 });
 
