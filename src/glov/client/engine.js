@@ -17,6 +17,7 @@ export const internal = {
   engineSetDomToCanvasRatio, // eslint-disable-line @typescript-eslint/no-use-before-define
   tick, // eslint-disable-line @typescript-eslint/no-use-before-define
   disableNumberExtend, // eslint-disable-line @typescript-eslint/no-use-before-define
+  engineTriggerPreGracefulClose, // eslint-disable-line @typescript-eslint/no-use-before-define
 };
 let startup_funcs = [];
 
@@ -530,6 +531,22 @@ export function setDoBorders(new_value) {
 
 export function resizing() {
   return need_repos;
+}
+
+let pre_graceful_close_funcs = [];
+// These are called only on native platforms currently, not web
+export function enginePreGracefulClose(cb) {
+  pre_graceful_close_funcs.push(cb);
+}
+function engineTriggerPreGracefulClose() {
+  let cbs = pre_graceful_close_funcs;
+  for (let ii = 0; ii < cbs.length; ++ii) {
+    try {
+      cbs[ii]();
+    } catch (e) {
+      console.log('Ignoring error calling pre-close callback', e);
+    }
+  }
 }
 
 let app_tick_functions = [];

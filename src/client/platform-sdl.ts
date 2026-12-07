@@ -31,6 +31,7 @@ const {
   tick,
   disableNumberExtend,
   engineSetDomToCanvasRatio,
+  engineTriggerPreGracefulClose,
 } = engine_internal;
 import { FetchInternalParams, fetchNative } from 'glov/client/fetch';
 import { keyDownEdge, KEYS, MOD_ALT } from 'glov/client/input';
@@ -230,6 +231,7 @@ function startup(param: PlatformStartupParam): PlatformStartupRet {
   // Keep the window alive (it may be mid-frame) and handle the close request
   //   along with other queued events
   function requestClose(): void {
+    engineTriggerPreGracefulClose();
     sdlShutdownBeforeClose();
   }
   sdlwindow.on('beforeClose', function (evt) {

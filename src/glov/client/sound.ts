@@ -17,6 +17,7 @@ import {
 } from 'glov/common/vmath';
 import { cmd_parse } from './cmds';
 import {
+  enginePreGracefulClose,
   onEnterBackground,
   onExitBackground,
   platformAdapterGet,
@@ -385,15 +386,27 @@ export function soundMusicPause(): void {
   volume_music_override_target = 0;
 }
 
+let is_shutting_down = false;
 let skip_one_music_blend = false;
 export function soundMusicResume(): void {
+  if (is_shutting_down) {
+    return;
+  }
   volume_music_override_target = 1;
   // Also, skip the blend on the very first frame, dt will be exceptionally large if returning from the background
   skip_one_music_blend = true;
 }
 
 export function soundMusicOverrideVolume(volume: number): void {
+  if (is_shutting_down) {
+    return;
+  }
   volume_music_override_target = volume;
+}
+
+export function soundPreShutdown(): void {
+  is_shutting_down = true;
+  volume_music_override_target = 0;
 }
 
 function soundFadeMusicInBackground(): void {
@@ -434,6 +447,8 @@ export function soundStartup(params: Partial<SoundSystemParams>): void {
   if (sound_params.fade_music_in_bg) {
     soundFadeMusicInBackground();
   }
+
+  enginePreGracefulClose(soundPreShutdown);
 }
 
 export function soundResumed(): boolean {
@@ -442,6 +457,9 @@ export function soundResumed(): boolean {
 
 function blendOverride(dt: number, override: number, target: number): number {
   let delta = dt * 0.001;
+  if (is_shutting_down) {
+    delta *= 8;
+  }
   if (override < target) {
     override = min(override + delta, target);
   } else {

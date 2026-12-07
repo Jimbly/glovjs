@@ -6,6 +6,7 @@ let deps = window.deps;
 // Node built-in pass-throughs
 deps.assert = require('assert');
 deps['child_process'] = require('child_process');
+deps['crypto'] = require('crypto');
 deps['fs'] = require('fs');
 deps['os'] = require('os');
 deps['path'] = require('path');
