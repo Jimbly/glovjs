@@ -1466,6 +1466,7 @@ export function playStartup(): void {
     build_mode_entity_icons: {},
     // style_map_name: fontStyle(...)
     compass_border_w: 6,
+    map_in_url: true,
   });
 
   markdownSetColorStyle('hotkey', style_hotkey);

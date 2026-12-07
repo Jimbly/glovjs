@@ -8,6 +8,7 @@ import {
   FontStyle,
   fontStyle,
 } from 'glov/client/font';
+import { Box } from 'glov/client/geom_types';
 import * as input from 'glov/client/input';
 import {
   inputPadMode,
@@ -22,7 +23,6 @@ import {
 import * as ui from 'glov/client/ui';
 import {
   drawLine,
-  drawTooltip,
   uiTextHeight,
 } from 'glov/client/ui';
 import { clamp, merge } from 'glov/common/util';
@@ -104,13 +104,16 @@ function crawlerScriptEventsGetIcon(api: CrawlerScriptAPI, events: CrawlerCellEv
   return ret;
 }
 
+let map_in_url = true;
 let map_view: boolean = engine.defines.MAP || false;
 export function mapViewActive(): boolean {
   return map_view;
 }
 export function mapViewSetActive(val: boolean): void {
   map_view = val;
-  engine.defines.MAP = val;
+  if (map_in_url) {
+    engine.defines.MAP = val;
+  }
   if (!map_view) {
     crawlerSetLevelGenMode(false);
   }
@@ -196,6 +199,16 @@ export function mapViewLastNumEnemies(): [number, number] {
   return last_num_enemies;
 }
 
+function mapViewDrawFocusDefault(rect: Box): void {
+  const size = 1;
+  ui.drawRect(rect.x - size, rect.y - size,
+    rect.x + rect.w + size,
+    rect.y + rect.h + size,
+    Z.MAP - 1, color_rollover);
+}
+export type MapViewDrawFocusCB = (rect: Box) => void;
+let draw_focus_cb: MapViewDrawFocusCB = mapViewDrawFocusDefault;
+
 let map_rollover = false;
 export function mapViewRollover(): boolean {
   return map_rollover;
@@ -255,13 +268,7 @@ export function crawlerMapViewDraw({
     let { ret, state } = ui.buttonShared(hover_area);
     if (state === 'rollover' && !inputPadMode()) {
       map_rollover = true;
-      if (1) {
-        const size = 1;
-        ui.drawRect(hover_area.x - size, hover_area.y - size,
-          hover_area.x + hover_area.w + size,
-          hover_area.y + hover_area.h + size,
-          Z.MAP - 1, color_rollover);
-      }
+      draw_focus_cb(hover_area);
     }
     if (ret) {
       mapViewToggle();
@@ -713,17 +720,6 @@ export function crawlerMapViewDraw({
       let mouse_cell = level.getCell(mx, my);
       if (mouse_cell && moved_since_fullscreen) { // && mouse_cell.visible_bits) {
         let mouse_frame: string | null = null;
-        if (
-          mouse_cell.desc.code === 'TRAPDOOR' &&
-          mouse_cell.visible_bits
-        ) { // moraff
-          let target = mouse_cell.getProp('target');
-          drawTooltip({
-            x: (mx + 2) * step_size + x0,
-            y: y1 - (my - 2) * step_size,
-            tooltip: `Trapdoor to ${target}`,
-          });
-        }
         if (build_mode) {
           // teleport
           if (mouse_cell.desc.open_move) {
@@ -801,11 +797,17 @@ export function crawlerMapViewStartup(param: {
   ents_visible_outside_fog_of_war?: boolean;
   compass_border_w?: number;
   show_enemies_when_fewer_than?: number;
+  no_compass?: boolean;
+  map_texture_filter?: boolean;
+  draw_focus_cb?: MapViewDrawFocusCB;
+  map_in_url: boolean;
 }): void {
   allow_pathfind = param.allow_pathfind ?? true;
   hide_name_on_minimap = param.hide_name_on_minimap ?? false;
   ents_visible_outside_fog_of_war = param.ents_visible_outside_fog_of_war ?? false;
   color_rollover = param.color_rollover || color_rollover;
+  draw_focus_cb = param.draw_focus_cb || draw_focus_cb;
+  map_in_url = param.map_in_url;
   if (param.style_map_name !== undefined) {
     style_map_name = param.style_map_name;
   }
@@ -815,20 +817,22 @@ export function crawlerMapViewStartup(param: {
   if (param.build_mode_entity_icons) {
     merge(build_mode_entity_icons, param.build_mode_entity_icons);
   }
-  if (1) {
+  if (!param.map_texture_filter) {
     autoAtlasTextureOpts('map', {
       filter_min: gl.NEAREST,
       filter_mag: gl.NEAREST,
     });
   }
   compass_border_w = param.compass_border_w || 6;
-  compass_sprite = spriteCreate({
-    name: 'crawler_compass',
-    ws: [160,compass_border_w,compass_border_w,256-compass_border_w-compass_border_w-160],
-    hs: [11,11,10],
-    filter_min: gl.NEAREST,
-    filter_mag: gl.NEAREST,
-  });
+  if (!param.no_compass) {
+    compass_sprite = spriteCreate({
+      name: 'crawler_compass',
+      ws: [160,compass_border_w,compass_border_w,256-compass_border_w-compass_border_w-160],
+      hs: [11,11,10],
+      filter_min: gl.NEAREST,
+      filter_mag: gl.NEAREST,
+    });
+  }
   sprite_mult = shaderCreate('shaders/sprite_mult.fp');
   show_enemies_when_fewer_than = param.show_enemies_when_fewer_than || 0;
 }
