@@ -6,6 +6,7 @@ import { eatAllInput, keyDown, keyDownEdge, KEYS } from 'glov/client/input';
 import { BLEND_ADDITIVE, spriteQueueRaw4, Texture } from 'glov/client/sprites';
 import { textureWhite } from 'glov/client/textures';
 import * as transition from 'glov/client/transition';
+import { playUISound } from 'glov/client/ui';
 import { clamp } from 'glov/common/util';
 import { vec4 } from 'glov/common/vmath';
 import { onCloseRequested } from './platform-sdl';
@@ -118,6 +119,7 @@ export function sdlShutdownBeforeClose(): void {
       return;
     }
     doing_shutdown = true;
+    playUISound('power_down');
     shutdownAnimStart(false);
   }
 }
