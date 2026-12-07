@@ -209,31 +209,20 @@ export function main(): void {
     ui_sprites: {
       ...spriteSetGet('pixely'),
       // color_set_shades: [1, 1, 1],
-      // button: { name: 'button', ws: [3, 20, 3], hs: [26] },
-      // button_rollover: { name: 'button_rollover', ws: [3, 20, 3], hs: [26] },
-      // button_down: { name: 'button_down', ws: [3, 20, 3], hs: [26] },
-      // button_disabled: { name: 'button_disabled', ws: [3, 20, 3], hs: [26] },
       buttonselected_regular: { atlas: 'pixely', name: 'buttonselected' },
       buttonselected_down: { atlas: 'pixely' },
       buttonselected_rollover: { atlas: 'pixely', name: 'buttonselected' },
       buttonselected_disabled: { atlas: 'pixely' },
-      // panel: { name: 'panel', ws: [3, 2, 3], hs: [3, 10, 3] },
-      // menu_entry: { name: 'menu_entry', ws: [4, 5, 4], hs: [13] },
-      // menu_selected: { name: 'menu_selected', ws: [4, 5, 4], hs: [13] },
-      // menu_down: { name: 'menu_down', ws: [4, 5, 4], hs: [13] },
-      // menu_header: { name: 'menu_header', ws: [4, 5, 12], hs: [13] },
-      // scrollbar_bottom: { name: 'scrollbar_bottom', ws: [11], hs: [11] },
-      // scrollbar_trough: { name: 'scrollbar_trough', ws: [11], hs: [16] },
-      // scrollbar_top: { name: 'scrollbar_top', ws: [11], hs: [11] },
-      // scrollbar_handle_grabber: { name: 'scrollbar_handle_grabber', ws: [11], hs: [11] },
-      // scrollbar_handle: { name: 'scrollbar_handle', ws: [11], hs: [3, 5, 3] },
     },
     ui_sounds: SOUND_DATA,
   })) {
     return;
   }
-  if (!engine.webgl2 && need_dfdxy) {
-    assert(gl.getExtension('OES_standard_derivatives'), 'GL_OES_standard_derivatives not supported!');
+  if (!engine.webgl2) {
+    let ext = gl.getExtension('OES_standard_derivatives');
+    if (need_dfdxy) {
+      assert(ext, 'GL_OES_standard_derivatives not supported!');
+    }
   }
   fonts = [
     fontCreate(font_info_palanquin32, 'font/palanquin32'),

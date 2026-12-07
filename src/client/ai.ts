@@ -555,15 +555,65 @@ function foeNear(game_state: CrawlerState, ent: Entity, script_api: CrawlerScrip
   return null;
 }
 
+function aiDoEnemyDefault(
+  game_state: CrawlerState,
+  enemy_ent: Entity,
+  target_ent: Entity,
+  script_api: CrawlerScriptAPI,
+  payload: AIStepPayload,
+): boolean {
+  if (random() < 0.01 || CRAWLER_TURN_BASED) {
+    attackPlayer(enemy_ent, target_ent, 'hit', 'BAM!');
+  }
+  return true;
+}
+
+function aiShouldMoveDefault(ent: Entity, payload: AIStepPayload): boolean {
+  return true;
+}
+
+export type AIEnemyFunc = (
+  game_state: CrawlerState,
+  enemy_ent: Entity,
+  target_ent: Entity,
+  script_api: CrawlerScriptAPI,
+  payload: AIStepPayload,
+) => boolean; // Return true to skip other AI behaviors (e.g. moving)
+let enemy_attack_func: AIEnemyFunc = aiDoEnemyDefault;
+
+export type AINPCTickFunc = (
+  ent: Entity,
+) => void;
+let npc_tick_func: AINPCTickFunc | null = null;
+
+export type AIShouldMoveFunc = (
+  ent: Entity,
+  payload: AIStepPayload,
+) => boolean;
+let should_move_func: AIShouldMoveFunc = aiShouldMoveDefault;
+
+export function aiStartup(params: {
+  // Called on enemies adjacent to living players
+  enemy_attack_func?: AIEnemyFunc;
+  // Called on all NPCs on the floor, even those out of range of normal AI logic
+  npc_tick_func?: AINPCTickFunc | null;
+  // Called on NPCs within range, if they did not attack, return false to skip normal move behaviors
+  should_move_func?: AIShouldMoveFunc;
+}): void {
+  enemy_attack_func = params.enemy_attack_func || enemy_attack_func;
+  npc_tick_func = params.npc_tick_func || npc_tick_func;
+  should_move_func = params.should_move_func || should_move_func;
+}
+
 function aiDoEnemy(
   game_state: CrawlerState,
-  ent: Entity,
+  enemy_ent: Entity,
   defines: Partial<Record<string, true>>,
   script_api: CrawlerScriptAPI,
   payload: AIStepPayload,
 ): boolean {
   profilerStartFunc();
-  let target_ent = foeNear(game_state, ent, script_api);
+  let target_ent = foeNear(game_state, enemy_ent, script_api);
   if (defines?.PEACE || defines?.AIPEACE) {
     target_ent = null;
   }
@@ -572,15 +622,11 @@ function aiDoEnemy(
     return false;
   }
 
-  // enemy attack logic goes here
-  if (random() < 0.01 || CRAWLER_TURN_BASED) {
-    attackPlayer(ent, target_ent, 'hit', 'BAM!');
-  }
+  let ret = enemy_attack_func(game_state, enemy_ent, target_ent, script_api, payload);
 
   profilerStopFunc();
-  return true;
+  return ret;
 }
-
 
 export function aiDoFloor(params: {
   floor_id: number;
@@ -622,6 +668,8 @@ export function aiDoFloor(params: {
       continue;
     }
 
+    npc_tick_func?.(ent);
+
     if (v2manhattanDist(ent.data.pos, player_pos) > distance_limit) {
       continue;
     }
@@ -647,6 +695,9 @@ export function aiDoFloor(params: {
       } // else it's been a while, do an update if we want
     }
     if (!no_move) {
+      if (!should_move_func(ent, payload)) {
+        continue;
+      }
       let moved = false;
       if (!moved && (ent as EntityHunter).aiHunt) {
         moved = (ent as EntityHunter).aiHunt(game_state, script_api, payload);
@@ -692,6 +743,7 @@ export function aiStepFloor(params: {
   if (level.getProp('aipause')) {
     return;
   }
+
   profilerStartFunc();
   let floor_ents = entity_manager.indexedGet(INDEX_FLOOR, floor_id);
   script_api.setLevel(level);
@@ -701,6 +753,8 @@ export function aiStepFloor(params: {
     if (ent.fading_out || ent.is_player || !ent.isAlive()) {
       continue;
     }
+
+    npc_tick_func?.(ent);
 
     if (v2manhattanDist(ent.data.pos, player_pos) > distance_limit) {
       continue;
@@ -716,7 +770,10 @@ export function aiStepFloor(params: {
       no_move = true;
     }
 
-    if (!no_move && ent.isAlive()) {
+    if (!no_move) {
+      if (!should_move_func(ent, payload)) {
+        continue;
+      }
       let moved = false;
       if (!moved && (ent as EntityHunter).aiHunt && !defines?.PEACE) {
         moved = (ent as EntityHunter).aiHunt(game_state, script_api, payload);

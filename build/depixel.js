@@ -11,7 +11,7 @@ const {
   pngAlloc,
   pngRead,
   pngWrite,
-} = require('./png');
+} = require('./pngnative');
 const {
   tilingContract,
   tilingExpand,
@@ -57,7 +57,7 @@ gb.task({
 gb.task({
   name: 'depixel-alphafix',
   input: ['depixel-tiling-expand:**'],
-  ...alphafix(depixel_input),
+  ...alphafix({ globs: depixel_input }),
 });
 
 function reduceByAverage(dst, src) {
@@ -91,7 +91,7 @@ gb.task(asyncHashed(8, {
   name: 'depixel-proc',
   input: ['depixel-alphafix:**'],
   type: gb.SINGLE,
-  version: [depixelScale, scale_globs, scale_msaa_globs, reduceByAverage],
+  version: [depixelScale, scale_globs, scale_msaa_globs, reduceByAverage, 3],
   async: gb.ASYNC_FORK,
   func: function (job, done) {
     let file = job.getFile();
@@ -99,8 +99,8 @@ gb.task(asyncHashed(8, {
     if (err) {
       return void done(err);
     }
-    let m = file.relative.match(/^([^/]+)\/.*\.png/);
-    let new_name = file.relative.replace(`${m[1]}/`, `${m[1]}-depixel/`);
+    let m = file.relative.match(/^(?:autogen\/)?((?:.*\/)?[^/]+)\/([^/]+\.png)$/);
+    let new_name = `${m[1]}-depixel/${m[2]}`;
     if (file.relative.endsWith('.9.png')) {
       if (0) { // not doing this: the original will just be used instead
         job.out({

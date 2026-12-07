@@ -1,7 +1,7 @@
 const assert = require('assert');
 const gb = require('glov-build');
 const micromatch = require('micromatch');
-const { pngAlloc, pngRead, pngWrite } = require('./png.js');
+const { pngAlloc, pngRead, pngWrite } = require('./pngnative');
 
 module.exports = function (globs) {
   function imgproc(job, done) {

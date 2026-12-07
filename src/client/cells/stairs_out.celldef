@@ -8,3 +8,5 @@ auto_evict: true
 # code: 'CELL_STAIRS_OUT'
 default_events:
 - floor_delta 1
+default_props:
+- noai 1

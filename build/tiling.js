@@ -2,7 +2,7 @@ const assert = require('assert');
 const gb = require('glov-build');
 const micromatch = require('micromatch');
 const { encode9Patch, parse9Patch } = require('./9patch');
-const { pngAlloc, pngRead, pngWrite } = require('./png.js');
+const { pngAlloc, pngRead, pngWrite } = require('./pngnative');
 
 const { floor } = Math;
 

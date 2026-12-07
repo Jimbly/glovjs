@@ -82,7 +82,7 @@
     "babelify": "^10.0.0",
     "browser-sync": "^2.26.7",
     "console-api": "0.0.7",
-    "depixel": "^1.0.5",
+    "depixel": "^1.0.7",
     "eslint": "^9.22.0",
     "eslint-plugin-html": "^8.1.2",
     "eslint-plugin-import": "^2.31.0",
