@@ -226,6 +226,7 @@ settingsRegister({
       }
       callEach(on_filter_change, null, settings.filter);
     },
+    store: false,
   },
   pixely: {
     default_value: 1,
@@ -242,31 +243,37 @@ settingsRegister({
         callEach(on_pixely_change, null, setting_pixely);
       }, 1);
     },
+    store: false,
   },
   entity_split: { // only with pixely=1
     default_value: 1,
     type: cmd_parse.TYPE_INT,
     range: [0, 1],
+    store: false,
   },
   entity_nosplit_use_near: { // always should be 1, just remove?
     default_value: 1,
     type: cmd_parse.TYPE_INT,
     range: [0, 1],
+    store: false,
   },
   hybrid: {
     default_value: 0,
     type: cmd_parse.TYPE_INT,
     range: [0, 1],
+    store: false,
   },
   hybrid_base: {
     default_value: 0.75,
     type: cmd_parse.TYPE_FLOAT,
     range: [-1, 2],
+    store: false,
   },
   hybrid_scalar: {
     default_value: 0.125,
     type: cmd_parse.TYPE_FLOAT,
     range: [0, 1],
+    store: false,
   },
   time_scale: {
     default_value: 1,
@@ -1632,7 +1639,6 @@ export function crawlerPlaySetOfflineNewPlayerData(new_player_data: DataObject):
   assert(offline_data);
   offline_data.new_player_data = new_player_data;
 }
-
 
 export function crawlerPlayStartup<AppEntity extends Entity>(param: {
   on_broadcast?: (data: EntityManagerEvent) => void;

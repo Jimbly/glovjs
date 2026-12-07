@@ -7,7 +7,7 @@ import {
   actionRegister,
 } from 'glov/client/actions';
 import { autoResetSkippedFrames } from 'glov/client/auto_reset';
-import { autoAtlasSwap } from 'glov/client/autoatlas';
+import { autoAtlas, autoAtlasSwap } from 'glov/client/autoatlas';
 import { bindKB, bindLayerRegister } from 'glov/client/binds';
 import { blend } from 'glov/client/blend';
 import { cmd_parse } from 'glov/client/cmds';
@@ -206,6 +206,7 @@ declare module 'glov/client/settings' {
 declare module 'glov/client/actions' {
   interface ActionRegistry {
     menu: 0;
+    wait: 0;
     map: 0;
     build_mode: 0;
   }
@@ -1244,6 +1245,7 @@ function relocate(): void {
 
 
 function initLevel(cem: ClientEntityManagerInterface<Entity>, floor_id: number, level: CrawlerLevel): void {
+  applyAtlasSwaps();
   if (buildModeActive()) {
     return;
   }
@@ -1299,6 +1301,10 @@ function playActionsInit(): void {
   actionBindKB('ESC', 'menu');
   actionBindPad('START', 'menu');
 
+  actionRegister('wait');
+  // actionBindKB('Z', 'wait');
+  // actionBindPad('B', 'wait');
+
   actionRegister('map');
   actionBindKB('M', 'map');
   actionBindKB('X', 'map');
@@ -1348,6 +1354,13 @@ export function playStartup(): void {
     default_vstyle: 'demo',
     allow_offline_console: engine.DEBUG,
     chat_ui_param: {
+      x: 3,
+      y_bottom: game_height,
+      border: 2,
+      scroll_grow: 2,
+      cuddly_scroll: true,
+    },
+    chat_ui_param_build_mode: {
       x: 3,
       y_bottom: game_height,
       border: 2,
@@ -1481,5 +1494,9 @@ export function playStartup(): void {
   markdownSetColorStyle('hotkey', style_hotkey);
 
   applyAtlasSwaps();
+
+  // pre-load
+  autoAtlas('map', 'def');
+
   playActionsInit();
 }

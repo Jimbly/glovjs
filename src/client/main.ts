@@ -16,7 +16,7 @@ import {
 } from 'glov/client/markdown_renderables';
 import { netInit } from 'glov/client/net';
 import * as settings from 'glov/client/settings';
-import { settingsSet } from 'glov/client/settings';
+import { settingsPush, settingsSet } from 'glov/client/settings';
 import { shadersSetInternalDefines } from 'glov/client/shaders';
 import { SPOT_NAVTYPE_SIMPLE, spotSetAutofocusNonPad, spotSetNavtype } from 'glov/client/spot';
 import { spriteSetGet } from 'glov/client/sprite_sets';
@@ -27,6 +27,7 @@ import { getURLBase } from 'glov/client/urlhash';
 import { v4copy, vec4 } from 'glov/common/vmath';
 // import './client_cmds.js'; // for side effects
 import { crawlerBuildModeStartup } from './crawler_build_mode';
+import { controllerAllowOverlapViaDoorToVacate } from './crawler_controller';
 import { drawableSpriteLoadNear } from './crawler_entity_client';
 import {
   crawlerOnPixelyChange,
@@ -187,7 +188,9 @@ export function main(): void {
   } else {
     font = { info: font_info_palanquin32, texture: 'font/palanquin32' };
   }
-  settingsSet('use_fbos', use_fbos); // If needed for our effects
+  settingsPush({
+    'use_fbos': use_fbos, // If needed for our effects
+  });
 
   autoAtlasTextureOpts('whitebox', { force_mipmaps: true });
   autoAtlasTextureOpts('utumno', { force_mipmaps: true });
@@ -250,7 +253,9 @@ export function main(): void {
   ui.setModalSizes(0, round(game_width * 0.8), round(game_height * 0.23), 0, 0);
   ui.setFontHeight(FONT_HEIGHT);
   ui.setPanelPixelScale(1);
+  // ui.setTooltipWidth(800, 1);
   uiSetPanelColor([1, 1, 1, 1]);
+  // scrollAreaSetPixelScale(1/2);
   // ui.uiSetFontStyleFocused(fontStyle(ui.uiGetFontStyleFocused(), {
   //   outline_width: 2.5,
   //   outline_color: dawnbringer.font_colors[8],
@@ -270,6 +275,8 @@ export function main(): void {
 
   spotSetNavtype(SPOT_NAVTYPE_SIMPLE);
   spotSetAutofocusNonPad(true);
+
+  controllerAllowOverlapViaDoorToVacate(true);
 
   crawlerBuildModeStartup({
     font: build_font,

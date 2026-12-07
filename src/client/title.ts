@@ -4,7 +4,7 @@ import {
   debugDefineIsSet,
   setState,
 } from 'glov/client/engine';
-import { localStorageGetJSON } from 'glov/client/local_storage';
+import { localStorageGet, localStorageGetJSON } from 'glov/client/local_storage';
 import { musicSet } from 'glov/client/music';
 import { netSubs } from 'glov/client/net';
 import {
@@ -28,8 +28,10 @@ import {
 import {
   crawlerPlayWantMode,
   crawlerPlayWantNewGame,
+  myEntFromSavedData,
   SavedGameData,
 } from './crawler_play';
+import { EntityDataClient } from './entity_game_client';
 import * as main from './main';
 import { queueTransition } from './play';
 
@@ -46,6 +48,46 @@ function startNewGame(slot: number): void {
   crawlerPlayWantNewGame();
   urlhash.go(`?c=local&slot=${slot}`);
   queueTransition();
+}
+
+type LSCEntry = {
+  manual_data: SavedGameData;
+  auto_data: SavedGameData;
+  ent_auto: EntityDataClient | null;
+  ent_manual: EntityDataClient | null;
+};
+let lsc: {
+  entries: LSCEntry[];
+  num_saves: number;
+};
+function localStorageCachedInit(): void {
+  let num_saves = 0;
+  let extra = 10;
+  for (let slot = 1; extra; ++slot) {
+    if (localStorageGet(`savedgame_${slot}.auto`)) {
+      num_saves = slot;
+      extra = 10;
+    } else {
+      --extra;
+    }
+  }
+
+  let entries: LSCEntry[] = [];
+  for (let slot = 1; slot <= num_saves; ++slot) {
+    let manual_data = localStorageGetJSON<SavedGameData>(`savedgame_${slot}.manual`, { timestamp: 0 });
+    let auto_data = localStorageGetJSON<SavedGameData>(`savedgame_${slot}.auto`, { timestamp: 0 });
+    entries.push({
+      manual_data,
+      auto_data,
+      ent_manual: myEntFromSavedData(manual_data) as unknown as EntityDataClient,
+      ent_auto: myEntFromSavedData(auto_data) as unknown as EntityDataClient,
+    });
+  }
+
+  lsc = {
+    entries,
+    num_saves,
+  };
 }
 
 function title(dt: number): void {
@@ -78,8 +120,9 @@ function title(dt: number): void {
   y += uiTextHeight() + 2;
   for (let ii = 0; ii < 3; ++ii) {
     let slot = ii + 1;
-    let manual_data = localStorageGetJSON<SavedGameData>(`savedgame_${slot}.manual`, { timestamp: 0 });
-    let auto_data = localStorageGetJSON<SavedGameData>(`savedgame_${slot}.auto`, { timestamp: 0 });
+    let lsc_entry = lsc.entries[ii] || {};
+    let manual_data = lsc_entry.manual_data || { timestamp: 0 };
+    let auto_data = lsc_entry.auto_data || { timestamp: 0 };
     print(null, x, y, Z.UI, `Slot ${slot}`);
     if (buttonText({
       x, y: y + uiButtonHeight(), text: 'Load Game',
@@ -92,7 +135,7 @@ function title(dt: number): void {
     if (buttonText({
       x, y: y + uiButtonHeight() * 2 + 2, text: 'New Game',
     })) {
-      if (manual_data.timestamp) {
+      if (manual_data.timestamp || auto_data.timestamp) {
         modalDialog({
           text: 'This will overwrite your existing game when you next save.  Continue?',
           buttons: {
@@ -125,6 +168,7 @@ function title(dt: number): void {
 
 export function titleInit(dt: number): void {
   account_ui = account_ui || createAccountUI();
+  localStorageCachedInit();
   setState(title);
   title(dt);
 

@@ -6,6 +6,7 @@ let ls_key = 'crawler';
 setStoragePrefix(ls_key);
 
 import { platformRegister } from 'glov/common/platform';
+
 platformRegister('discord', {
   devmode: 'off',
   reload: true,

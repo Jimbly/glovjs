@@ -2274,7 +2274,7 @@ export class CrawlerController {
     }
     if (this.path_to) {
       // cancel for cancelling of zoom-forward, etc
-      if (actionDown('cancel') || actionDown('accept')) {
+      if (actionDown('cancel') || actionDown('accept') || actionDown('wait')) {
         if (this.path_to_set_this_frame) {
           // don't clear it until these are released
         } else {
