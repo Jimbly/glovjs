@@ -1395,7 +1395,7 @@ class ChatUI {
           color: 0xDD2020ff
         }),
         camera2d.x0(),
-        this.disconnected_message_top ? engine.game_height * 0.80 : camera2d.y0(),
+        camera2d.y0() + (this.disconnected_message_top ? camera2d.h() * 0.80 : 0),
         Z.DEBUG,
         uiTextHeight(),
         this.disconnected_message_top ? ALIGN.HCENTER : ALIGN.HVCENTER,
@@ -1563,7 +1563,7 @@ class ChatUI {
 
                 let selected = drawHelpTooltip({
                   x, y: tooltip_y,
-                  tooltip_width: max(inner_w, engine.game_width * 0.8),
+                  tooltip_width: max(inner_w, camera2d.w() * 0.8),
                   tooltip: auto_text,
                   do_selection,
                   font_height: min(font_height, camera2d.w() / 30),
@@ -1592,7 +1592,7 @@ class ChatUI {
         let res = this.edit_text_entry.run({
           placeholder: getStringIfLocalizable(this.edit_text_entry.isFocused() ?
             this.label_while_focused : this.label_while_hidden),
-          x, y, w: input_width, font_height: input_height, pointer_lock: opts.pointerlock
+          x, y, z, w: input_width, font_height: input_height, pointer_lock: opts.pointerlock
         });
         is_focused = this.isFocused();
         if (res === this.edit_text_entry.SUBMIT) {
