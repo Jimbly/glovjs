@@ -434,6 +434,10 @@ class GlovUIEditBox {
       }
     } else {
       // nothing, handled automatically
+      // just update cursor
+      if (this.textedit_state) {
+        this.textedit_state.cursor = new_text.length;
+      }
     }
   }
 
