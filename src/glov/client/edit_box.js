@@ -86,6 +86,12 @@ let active_edit_box_frame;
 let this_frame_edit_boxes = [];
 let last_frame_edit_boxes = [];
 
+let edit_box_font_style = null; // defaults to uiFontStyleNormal if not set
+
+export function editBoxSetFontStyle(font_style) {
+  edit_box_font_style = font_style;
+}
+
 export function editBoxTick() {
   let expected_last_frame = engine.frame_index - 1;
   for (let ii = 0; ii < last_frame_edit_boxes.length; ++ii) {
@@ -202,7 +208,7 @@ class GlovUIEditBox {
     // this.h = uiButtonHeight();
     this.font_height = uiTextHeight();
     this.line_height = this.font_height;
-    this.font_style = uiFontStyleNormal();
+    this.font_style = edit_box_font_style || uiFontStyleNormal();
     this.last_set_text = '';
     this.text = '';
     this.placeholder = '';

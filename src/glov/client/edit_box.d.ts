@@ -84,3 +84,5 @@ export type Padding = {
   bottom: number;
 };
 export function editBoxGetPadding(): Padding;
+
+export function editBoxSetFontStyle(font_style: FontStyle): void;
