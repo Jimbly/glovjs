@@ -82,14 +82,16 @@ import {
   dirMod,
   DirType,
 } from '../common/crawler_state';
-import { gameEntityTraitsCommonStartup } from '../common/game_entity_traits_common';
 import {
   aiDoFloor,
   aiStepFloor,
   AIStepPayload,
-  aiTraitsClientStartup,
 } from './ai';
 // import './client_cmds';
+import {
+  clientEntitiesStartup,
+  myEnt,
+} from './client_entities';
 import {
   buildModeActive,
   crawlerBuildModeUI,
@@ -105,12 +107,8 @@ import {
   shiftDown,
 } from './crawler_controller';
 import {
-  crawlerEntFactory,
   crawlerEntityClientStartupEarly,
   crawlerEntityManager,
-  crawlerEntityTraitsClientStartup,
-  crawlerMyEnt,
-  crawlerMyEntOptional,
 } from './crawler_entity_client';
 import {
   crawlerMapViewDraw,
@@ -160,7 +158,6 @@ import {
 import {
   entitiesAt,
   EntityClient,
-  entityClientConstructor,
   entityManager,
 } from './entity_game_client';
 import {
@@ -253,14 +250,6 @@ type BarSprite = {
 let bar_sprites: {
   healthbar: BarSprite;
 };
-
-export function myEnt(): Entity {
-  return crawlerMyEnt() as Entity;
-}
-
-export function myEntOptional(): Entity | undefined {
-  return crawlerMyEntOptional() as Entity | undefined;
-}
 
 export function queueTransition(): void {
   if (engine.isOutOfTick()) {
@@ -841,12 +830,6 @@ function playCrawl(): void {
   }
   crawlerButton(0, 0, menu_up ? 10 : 6,
     'menu', menu_actions, pauseMenuActive());
-  // if (!build_mode) {
-  //   crawlerButton(0, 1, 7, 'inv', [KEYS.I], [PAD.Y], inventory_up);
-  //   if (up_edge.inv) {
-  //     inventory_up = !inventory_up;
-  //   }
-  // }
 
   uiActionTick(dt);
 
@@ -1371,13 +1354,7 @@ export function playStartup(): void {
     do_repeat_hasher: CRAWLER_TURN_BASED,
   });
   crawlerEntityClientStartupEarly();
-  let ent_factory = crawlerEntFactory<Entity>();
-  aiTraitsClientStartup();
-  gameEntityTraitsCommonStartup(ent_factory);
-  crawlerEntityTraitsClientStartup({
-    name: 'EntityClient',
-    Ctor: entityClientConstructor(),
-  });
+  clientEntitiesStartup();
   crawlerRenderEntitiesStartup({
     font
   });
@@ -1392,7 +1369,7 @@ export function playStartup(): void {
 
   musicStartup({
     dimmer: musicDimmer,
-    base_volume: 0.3, // moraff
+    base_volume: 0.5,
   });
 
   let button_param = {

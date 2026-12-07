@@ -7,6 +7,9 @@ import {
   uiGetFont,
   uiTextHeight,
 } from 'glov/client/ui';
+import {
+  myEnt,
+} from './client_entities';
 import { crawlerController } from './crawler_play';
 import {
   render_height,
@@ -14,9 +17,6 @@ import {
   VIEWPORT_X0,
   VIEWPORT_Y0,
 } from './globals';
-import {
-  myEnt,
-} from './play';
 import {
   uiAction,
   UIAction,

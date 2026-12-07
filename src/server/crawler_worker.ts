@@ -69,7 +69,7 @@ export class CrawlerWorker<
   entity_manager!: ServerEntityManager<Entity, Worker>;
   script_api!: CrawlerScriptAPIServer;
 
-  overrides_constructor!: boolean; // on prototype
+  declare overrides_constructor: boolean; // on prototype
 
   constructor(channel_server: ChannelServer, channel_id: string, channel_data: DataObject) {
     super(channel_server, channel_id, channel_data);

@@ -28,10 +28,11 @@ import {
   JSVec2,
   JSVec3,
 } from '../common/crawler_state';
+import { myEnt } from './client_entities';
 import { crawlerEntFactory, EntityCrawlerClient, INDEX_FLOOR, INDEX_POS, indexPosKey } from './crawler_entity_client';
 import { crawlerGameState, crawlerScriptAPI, TurnBasedStepReason } from './crawler_play';
 import { entitiesAt, EntityClient } from './entity_game_client';
-import { attackPlayer, myEnt } from './play';
+import { attackPlayer } from './play';
 import { statusSet } from './status';
 
 const { abs, floor, random } = Math;

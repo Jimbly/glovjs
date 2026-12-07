@@ -1,10 +1,10 @@
 import { getFrameTimestamp } from 'glov/client/engine';
 import { EntityBaseClient } from 'glov/client/entity_base_client';
-import { ClientEntityManagerInterface } from 'glov/client/entity_manager_client';
-import {
+import type { ClientEntityManagerInterface } from 'glov/client/entity_manager_client';
+import type {
   ActionDataAssignments,
 } from 'glov/common/entity_base_common';
-import {
+import type {
   DataObject,
   NetErrorCallback,
 } from 'glov/common/types';

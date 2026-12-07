@@ -14,6 +14,7 @@ import {
   CrawlerScriptAPI,
   CrawlerScriptEventMapIcon,
 } from '../common/crawler_script';
+import { myEntOptional } from './client_entities';
 import { INDEX_FLOOR } from './crawler_entity_client';
 import { crawlerController, crawlerScriptAPI } from './crawler_play';
 import {
@@ -25,9 +26,6 @@ import {
   entitiesAt,
   entityManager,
 } from './entity_game_client';
-import {
-  myEntOptional,
-} from './play';
 import { statusPush } from './status';
 
 const { round } = Math;

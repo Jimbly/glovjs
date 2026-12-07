@@ -32,7 +32,7 @@ function generateLevel(
 ): CrawlerLevel {
   params = params || default_gen_params;
   let def = level_generators[params.type];
-  assert(def);
+  assert(def, params.type);
   return def.generate(floor_id, seed, params);
 }
 
