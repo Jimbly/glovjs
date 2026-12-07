@@ -547,7 +547,8 @@ module.exports = function (config, opts) {
         '--enable-source-maps',
         'sdl:sdlmain.js',
       ].concat(argv.debug ? ['--debug'] : [])
-      .concat(argv.steam ? ['--steam'] : []),
+      .concat(argv.steam ? ['--steam'] : [])
+      .concat(argv.production ? ['--production'] : []),
       // .concat(argv['net-delay'] === false ? ['--no-net-delay'] : [])
       // .concat(argv.timeout === false ? ['--no-timeout'] : [])
       // .concat(argv['packet-debug'] === false ? ['--no-packet-debug'] : [])

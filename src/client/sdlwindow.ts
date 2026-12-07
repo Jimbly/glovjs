@@ -8,7 +8,8 @@ assert(typeof window !== 'undefined');
 assert.equal(window.conf_platform, 'sdl');
 
 // Note: this is currently `false` in build.pkg/dist-dev/
-window.glov_platform_devmode = !(process as unknown as { pkg: unknown }).pkg;
+window.glov_platform_devmode = !(process as unknown as { pkg: unknown }).pkg &&
+  !process.argv.includes('--production');
 
 let listeners = new EventEmitter();
 
