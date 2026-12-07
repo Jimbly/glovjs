@@ -45,6 +45,7 @@ const assert = require('assert');
 const { actionEdge } = require('./actions');
 const { autoAtlas } = require('./autoatlas');
 const camera2d = require('./camera2d.js');
+const { getAbilityExit } = require('./client_config');
 const {
   editBoxCreate,
   editBoxSetPadding,
@@ -652,6 +653,9 @@ const base_ui_sounds = {
 };
 
 export function uiBindSounds(_sounds) {
+  if (getAbilityExit()) {
+    base_ui_sounds.power_down = { file: 'power_down', volume: 0.5 };
+  }
   sounds = defaults(_sounds || {}, base_ui_sounds);
   for (let key in sounds) {
     if (sounds[key]) {
