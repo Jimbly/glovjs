@@ -830,6 +830,7 @@ gb.task({
       'server_json:**',
       'test_json:**',
       'server_js_glov_preresolve:**',
+      ...config.test_static_files,
     ],
     input_client: [
       'test_json:**',
